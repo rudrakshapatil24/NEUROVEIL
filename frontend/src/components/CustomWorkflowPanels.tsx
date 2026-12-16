@@ -428,11 +428,12 @@ export function CustomDatasetPanel({
 
 interface ByomPanelProps {
   demoMode: boolean;
+  allowUnsafePickle: boolean;
   isRunning: boolean;
   onRunByom: (req: ByomRunRequest) => void;
 }
 
-export function ByomPanel({ demoMode, isRunning, onRunByom }: ByomPanelProps) {
+export function ByomPanel({ demoMode, allowUnsafePickle, isRunning, onRunByom }: ByomPanelProps) {
   const [pendingModelFile, setPendingModelFile] = useState<File | null>(null);
   const [unsafeAck, setUnsafeAck] = useState(false);
   const [modelProfile, setModelProfile] = useState<UploadedModelProfile | null>(null);
@@ -610,8 +611,21 @@ export function ByomPanel({ demoMode, isRunning, onRunByom }: ByomPanelProps) {
                 1. Upload Trained Binary Model
               </div>
               <p className="text-xs text-muted mt-1">
-                Prefer <span className="font-mono text-positive font-medium">.skops</span> (verified
-                against a strict type allowlist). Max 50 MB.
+                {allowUnsafePickle ? (
+                  <>
+                    Prefer <span className="font-mono text-positive font-medium">.skops</span>{" "}
+                    (verified against a strict type allowlist). Local{" "}
+                    <span className="font-mono">.joblib/.pkl</span> opt-in enabled by server. Max 50 MB.
+                  </>
+                ) : (
+                  <>
+                    Supported format:{" "}
+                    <span className="font-mono text-positive font-medium">.skops</span> (verified
+                    against a strict type allowlist). Unsafe{" "}
+                    <span className="font-mono">.joblib/.pkl</span> loading is disabled by server
+                    policy (<span className="font-mono">ALLOW_UNSAFE_PICKLE=false</span>). Max 50 MB.
+                  </>
+                )}
               </p>
             </div>
             <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-ink text-canvas hover:opacity-90 cursor-pointer transition shrink-0">
@@ -619,7 +633,7 @@ export function ByomPanel({ demoMode, isRunning, onRunByom }: ByomPanelProps) {
               Select Model
               <input
                 type="file"
-                accept=".skops,.joblib,.pkl"
+                accept={allowUnsafePickle ? ".skops,.joblib,.pkl" : ".skops"}
                 className="hidden"
                 disabled={Boolean(busyMsg) || isRunning}
                 onChange={(e) => handleModelFilePick(e.target.files?.[0] ?? null)}
@@ -627,7 +641,22 @@ export function ByomPanel({ demoMode, isRunning, onRunByom }: ByomPanelProps) {
             </label>
           </div>
 
-          {isPendingPickle && pendingModelFile && (
+          {isPendingPickle && pendingModelFile && !allowUnsafePickle && (
+            <div className="rounded-xl bg-critical/10 border border-critical/40 p-4 space-y-2 text-xs">
+              <div className="flex items-start gap-2 text-critical font-semibold">
+                <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>Blocked by Server Policy ({pendingModelFile.name})</span>
+              </div>
+              <p className="text-ink/90 leading-relaxed">
+                <strong>.joblib</strong> and <strong>.pkl</strong> files are disabled by server
+                policy (<code className="font-mono">ALLOW_UNSAFE_PICKLE=false</code>) because
+                Python pickle deserialization can execute arbitrary code. Please export your model
+                to <code className="font-mono">.skops</code> (recommended).
+              </p>
+            </div>
+          )}
+
+          {isPendingPickle && pendingModelFile && allowUnsafePickle && (
             <div className="rounded-xl bg-critical/10 border border-critical/40 p-4 space-y-3 text-xs">
               <div className="flex items-start gap-2 text-critical font-semibold">
                 <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />

@@ -19,8 +19,17 @@ from sklearn.model_selection import train_test_split
 
 from autopsy_core.exceptions import SchemaValidationError, UnsupportedTaskError
 from autopsy_core.schemas import DatasetMetadata, TaskType
+from autopsy_core.storage import get_storage_paths
 
-CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
+# Preserved for backward compatibility; always points to legacy <repo>/data/cache
+# without evaluating NEUROVEIL_DATA_DIR at import time. Runtime loaders resolve
+# dynamically via get_cache_dir().
+CACHE_DIR = get_storage_paths(data_dir="").cache_dir
+
+
+def get_cache_dir() -> Path:
+    """Return the active dataset cache directory (respecting NEUROVEIL_DATA_DIR)."""
+    return get_storage_paths(ensure_dirs=True).cache_dir
 logger = logging.getLogger(__name__)
 
 
@@ -303,12 +312,12 @@ def _load_synthetic_clean_df(random_state: int = 42) -> tuple[pd.DataFrame, str,
 
 
 def _load_adult_income_df() -> tuple[pd.DataFrame, str, Any]:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_path = CACHE_DIR / "adult_income.parquet"
+    cache_dir = get_cache_dir()
+    cache_path = cache_dir / "adult_income.parquet"
     if cache_path.exists():
         df = pd.read_parquet(cache_path)
     else:
-        bunch = fetch_openml("adult", version=2, as_frame=True, data_home=str(CACHE_DIR))
+        bunch = fetch_openml("adult", version=2, as_frame=True, data_home=str(cache_dir))
         df = bunch.frame.copy()
         # Normalize categorical columns to object strings for clean pandas handling
         for col in df.select_dtypes(include=["category"]).columns:
@@ -322,12 +331,12 @@ def _load_adult_income_df() -> tuple[pd.DataFrame, str, Any]:
 
 
 def _load_taiwan_credit_df() -> tuple[pd.DataFrame, str, Any]:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_path = CACHE_DIR / "taiwan_credit.parquet"
+    cache_dir = get_cache_dir()
+    cache_path = cache_dir / "taiwan_credit.parquet"
     if cache_path.exists():
         df = pd.read_parquet(cache_path)
     else:
-        bunch = fetch_openml(data_id=42477, as_frame=True, data_home=str(CACHE_DIR))
+        bunch = fetch_openml(data_id=42477, as_frame=True, data_home=str(cache_dir))
         df = bunch.frame.copy()
         rename_map = {
             "x1": "limit_bal",

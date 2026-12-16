@@ -128,6 +128,7 @@ describe("NEUROVEIL Frontend Components & Theme System", () => {
     expect(screen.getByText(/Upload Custom Tabular CSV/i)).toBeInTheDocument();
     fireEvent.click(byomTab);
     expect(screen.getByText(/Upload Trained Binary Model/i)).toBeInTheDocument();
+    expect(screen.getByText(/ALLOW_UNSAFE_PICKLE=false/i)).toBeInTheDocument();
   });
 
   it("disables Custom CSV and BYOM uploads cleanly when DEMO_MODE is active", async () => {

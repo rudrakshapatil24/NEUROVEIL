@@ -8,12 +8,13 @@ traversal or expose server filesystem paths.
 from __future__ import annotations
 
 import atexit
+import logging
 import re
+import secrets
 import shutil
 import tempfile
 import threading
 import time
-import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -21,6 +22,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import UploadFile
+
+from autopsy_core.storage import get_storage_paths
+
+logger = logging.getLogger("neuroveil.uploads")
 
 DEFAULT_UPLOAD_TTL_SECONDS = 30 * 60  # 30 minutes
 DEFAULT_MAX_UPLOADS = 12
@@ -71,20 +76,43 @@ class UploadStore:
         self,
         max_items: int = DEFAULT_MAX_UPLOADS,
         ttl_seconds: int = DEFAULT_UPLOAD_TTL_SECONDS,
+        base_dir: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._max_items = max_items
         self._ttl_seconds = ttl_seconds
-        self._root = Path(tempfile.mkdtemp(prefix="neuroveil_uploads_"))
+        if base_dir is not None:
+            resolved_base = Path(base_dir).expanduser().resolve(strict=False)
+            resolved_base.mkdir(parents=True, exist_ok=True)
+            self._root = Path(
+                tempfile.mkdtemp(prefix="neuroveil_uploads_", dir=str(resolved_base))
+            )
+        else:
+            storage_paths = get_storage_paths(ensure_dirs=True)
+            if storage_paths.is_custom:
+                self._root = Path(
+                    tempfile.mkdtemp(
+                        prefix="neuroveil_uploads_",
+                        dir=str(storage_paths.uploads_root),
+                    )
+                )
+            else:
+                self._root = Path(tempfile.mkdtemp(prefix="neuroveil_uploads_"))
         self._items: OrderedDict[str, StagedUpload] = OrderedDict()
         atexit.register(self.cleanup_all)
 
     def _unlink_quietly(self, path: Path) -> None:
+        """Delete a single upload file inside self._root without masking caller exceptions."""
         try:
+            resolved_root = self._root.resolve()
+            resolved_path = path.resolve()
+            if resolved_root not in resolved_path.parents:
+                logger.warning("Refusing to unlink path outside upload store root.")
+                return
             if path.exists():
                 path.unlink()
-        except OSError:
-            pass
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to remove temporary upload file %s.", path.name)
 
     def _purge_expired_locked(self) -> None:
         now = time.monotonic()
@@ -115,53 +143,58 @@ class UploadStore:
                 f"Unsupported file extension '.{ext or 'none'}'. Allowed: {', '.join('.' + e for e in allowed_extensions)}."
             )
 
-        upload_id = uuid.uuid4().hex[:16]
+        upload_id = secrets.token_hex(16)
         dest_path = self._root / f"{upload_id}.{ext}"
         total = 0
+        registered = False
         try:
-            with dest_path.open("wb") as out:
-                while True:
-                    chunk = await upload.read(_CHUNK_BYTES)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise UploadTooLargeError(
-                            f"Uploaded file exceeds the {max_bytes // (1024 * 1024)} MB limit."
-                        )
-                    out.write(chunk)
-        except Exception:
-            self._unlink_quietly(dest_path)
-            raise
+            try:
+                with dest_path.open("wb") as out:
+                    while True:
+                        chunk = await upload.read(_CHUNK_BYTES)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise UploadTooLargeError(
+                                f"Uploaded file exceeds the {max_bytes // (1024 * 1024)} MB limit."
+                            )
+                        out.write(chunk)
+            finally:
+                try:
+                    await upload.close()
+                except Exception:  # noqa: BLE001
+                    logger.warning("Error closing upload stream for %s.", upload_id)
+
+            if total == 0:
+                raise UploadValidationError("Uploaded file is empty (0 bytes).")
+
+            expires_at = (datetime.now(UTC) + timedelta(seconds=self._ttl_seconds)).isoformat()
+            record = StagedUpload(
+                upload_id=upload_id,
+                kind=kind,
+                role=role,
+                display_filename=display_name,
+                extension=ext,
+                file_path=dest_path,
+                file_size_bytes=total,
+                created_monotonic=time.monotonic(),
+                expires_at_utc=expires_at,
+            )
+
+            with self._lock:
+                self._purge_expired_locked()
+                self._items[upload_id] = record
+                self._items.move_to_end(upload_id)
+                registered = True
+                while len(self._items) > self._max_items:
+                    _, evicted = self._items.popitem(last=False)
+                    self._unlink_quietly(evicted.file_path)
+
+            return record
         finally:
-            await upload.close()
-
-        if total == 0:
-            self._unlink_quietly(dest_path)
-            raise UploadValidationError("Uploaded file is empty (0 bytes).")
-
-        expires_at = (datetime.now(UTC) + timedelta(seconds=self._ttl_seconds)).isoformat()
-        record = StagedUpload(
-            upload_id=upload_id,
-            kind=kind,
-            role=role,
-            display_filename=display_name,
-            extension=ext,
-            file_path=dest_path,
-            file_size_bytes=total,
-            created_monotonic=time.monotonic(),
-            expires_at_utc=expires_at,
-        )
-
-        with self._lock:
-            self._purge_expired_locked()
-            self._items[upload_id] = record
-            self._items.move_to_end(upload_id)
-            while len(self._items) > self._max_items:
-                _, evicted = self._items.popitem(last=False)
-                self._unlink_quietly(evicted.file_path)
-
-        return record
+            if not registered:
+                self._unlink_quietly(dest_path)
 
     def get(self, upload_id: str, *, expected_kind: Literal["csv", "model"] | None = None) -> StagedUpload | None:
         if not _UUID_RE.match(upload_id):

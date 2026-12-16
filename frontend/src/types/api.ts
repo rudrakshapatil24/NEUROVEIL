@@ -23,6 +23,7 @@ export interface HealthResponse {
   status: string;
   version: string;
   demo_mode: boolean;
+  allow_unsafe_pickle?: boolean;
   supported_tasks: string[];
   python_version: string;
   sklearn_version: string;

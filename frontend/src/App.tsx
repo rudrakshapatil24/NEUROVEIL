@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity,
   BarChart3,
   Database,
   Download,
@@ -320,6 +319,7 @@ export function App() {
           models={models}
           viewMode={viewMode}
           demoMode={Boolean(health?.demo_mode)}
+          allowUnsafePickle={Boolean(health?.allow_unsafe_pickle)}
           activeJob={activeJob}
           error={error}
           onRun={handleRunAutopsy}
@@ -395,8 +395,12 @@ export function App() {
       <div>
         <div className="px-5 py-6 border-b border-hairline/80 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-ink text-canvas flex items-center justify-center shadow-sm shrink-0">
-              <Activity className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl p-1 bg-surface/85 dark:bg-white/[0.08] border border-hairline/80 flex items-center justify-center shadow-sm shrink-0">
+              <img
+                src="/brand/neuroveil-logo.png"
+                alt="NEUROVEIL logo"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div className="min-w-0">
               <div className="text-[13px] font-semibold tracking-[0.12em] text-ink">

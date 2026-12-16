@@ -8,7 +8,8 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [string]$DataDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,8 +18,17 @@ $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 $FrontendDir = Join-Path $RepoRoot "frontend"
 $NodeModules = Join-Path $FrontendDir "node_modules"
 
+if (-not [string]::IsNullOrWhiteSpace($DataDir)) {
+    if ([string]::IsNullOrWhiteSpace($env:NEUROVEIL_DATA_DIR)) {
+        $env:NEUROVEIL_DATA_DIR = $DataDir
+    }
+}
+
 Write-Host "=== NEUROVEIL Local Launcher ===" -ForegroundColor Cyan
 Write-Host "See beyond the predictions." -ForegroundColor Gray
+if (-not [string]::IsNullOrWhiteSpace($env:NEUROVEIL_DATA_DIR)) {
+    Write-Host "Data directory (NEUROVEIL_DATA_DIR): $env:NEUROVEIL_DATA_DIR" -ForegroundColor Gray
+}
 
 if (-not (Test-Path $VenvPython)) {
     Write-Error "Python virtual environment not found at $VenvPython. Run 'python -m venv .venv' and '.\.venv\Scripts\pip install -e .[dev]' first."
@@ -80,7 +90,12 @@ $FrontendProc = Start-Process -FilePath "cmd.exe" `
 Start-Sleep -Seconds 3
 Write-Host ""
 Write-Host "NEUROVEIL is ready at: http://localhost:5173" -ForegroundColor Cyan
-Write-Host "API Docs available at:     http://127.0.0.1:8000/docs" -ForegroundColor DarkCyan
+$EnableDocsVal = if ($env:NEUROVEIL_ENABLE_DOCS) { $env:NEUROVEIL_ENABLE_DOCS.Trim().ToLowerInvariant() } else { "" }
+if ($EnableDocsVal -in @("true", "1", "yes")) {
+    Write-Host "API Docs available at: http://127.0.0.1:8000/docs (NEUROVEIL_ENABLE_DOCS=true)" -ForegroundColor DarkCyan
+} else {
+    Write-Host "API Docs (/docs, /redoc, /openapi.json): disabled by default. Set `$env:NEUROVEIL_ENABLE_DOCS='true' before launching to enable locally." -ForegroundColor DarkGray
+}
 Write-Host "Press Ctrl+C in this window to stop both servers." -ForegroundColor Gray
 
 if (-not $NoBrowser) {

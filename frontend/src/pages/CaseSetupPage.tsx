@@ -19,6 +19,7 @@ interface CaseSetupPageProps {
   models: DemoModelInfo[];
   viewMode: ViewMode;
   demoMode: boolean;
+  allowUnsafePickle: boolean;
   activeJob: JobStatus | null;
   error: string | null;
   onRun: (config: RunConfig) => void;
@@ -32,6 +33,7 @@ export function CaseSetupPage({
   models,
   viewMode,
   demoMode,
+  allowUnsafePickle,
   activeJob,
   error,
   onRun,
@@ -111,12 +113,21 @@ export function CaseSetupPage({
       {isRunning && activeJob && (
         <div className="liquid-glass rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-accent">
-                NEUROVEIL Diagnostic In Progress · Run {activeJob.run_id}
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl p-1 bg-surface/80 dark:bg-white/[0.08] border border-hairline/80 flex items-center justify-center shrink-0">
+                <img
+                  src="/brand/neuroveil-logo.png"
+                  alt="NEUROVEIL"
+                  className="w-full h-full object-contain"
+                />
               </div>
-              <div className="text-sm text-ink mt-1">
-                {activeJob.stage || "Running M1–M7 diagnostics & Root-Cause Engine..."}
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-accent">
+                  NEUROVEIL Diagnostic In Progress · Run {activeJob.run_id}
+                </div>
+                <div className="text-sm text-ink mt-1">
+                  {activeJob.stage || "Running M1–M7 diagnostics & Root-Cause Engine..."}
+                </div>
               </div>
             </div>
             <button
@@ -150,7 +161,12 @@ export function CaseSetupPage({
       )}
 
       {mode === "byom" && (
-        <ByomPanel demoMode={demoMode} isRunning={isRunning} onRunByom={onRunByom} />
+        <ByomPanel
+          demoMode={demoMode}
+          allowUnsafePickle={allowUnsafePickle}
+          isRunning={isRunning}
+          onRunByom={onRunByom}
+        />
       )}
 
       {mode === "builtin" && (

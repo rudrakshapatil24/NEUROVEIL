@@ -11,7 +11,7 @@ Completely independent of FastAPI and frontend code.
 from __future__ import annotations
 
 import platform
-import uuid
+import secrets
 from dataclasses import dataclass
 from typing import Any
 
@@ -218,7 +218,7 @@ def run_autopsy_with_artifacts(
     all_findings = _sort_findings(pre_rce_findings + rce.findings)
 
     run_meta = RunMetadata(
-        run_id=run_id or str(uuid.uuid4())[:8],
+        run_id=run_id or secrets.token_hex(16),
         random_state=config.random_state,
         python_version=platform.python_version(),
         library_versions={

@@ -11,17 +11,57 @@ Generates a single standalone HTML file with:
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import math
+import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from autopsy_core.exceptions import AutopsyError
 from autopsy_core.schemas import RunResult
+from autopsy_core.storage import get_storage_paths
 
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
+_LOGO_ASSET_PATH = Path(__file__).resolve().parent / "assets" / "neuroveil-logo-report.png"
+_INVALID_FILENAME_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
+_WINDOWS_RESERVED_NAMES = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
+
+
+def _sanitize_filename_component(raw: str, *, fallback: str = "report", max_len: int = 64) -> str:
+    """Sanitize a filename segment for safe cross-platform (Windows + POSIX) writes."""
+    cleaned = _INVALID_FILENAME_CHARS_RE.sub("_", str(raw))
+    cleaned = cleaned.replace("..", "_")
+    cleaned = re.sub(r"_+", "_", cleaned).strip(" ._")
+    cleaned = cleaned[:max_len].strip(" ._")
+    if not cleaned:
+        cleaned = fallback
+    stem_check = cleaned.split(".")[0].upper()
+    if stem_check in _WINDOWS_RESERVED_NAMES:
+        cleaned = f"file_{cleaned}"[:max_len].strip(" ._")
+    return cleaned or fallback
+
+
+@lru_cache(maxsize=1)
+def _load_report_logo_data_uri() -> str:
+    """Return the official NEUROVEIL report logo as a self-contained base64 data URI."""
+    if not _LOGO_ASSET_PATH.exists():
+        return ""
+    encoded = base64.b64encode(_LOGO_ASSET_PATH.read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
 
 
 def _svg_feature_importance(rows: list[dict[str, Any]], max_items: int = 8) -> str:
@@ -164,15 +204,32 @@ def render_html_report(result: RunResult) -> str:
         severity_counts=severity_counts,
         svg_imp=svg_imp,
         svg_cal=svg_cal,
+        logo_data_uri=_load_report_logo_data_uri(),
     )
 
 
-def save_report_bundle(result: RunResult, out_dir: Path) -> dict[str, Path]:
-    """Write both standalone HTML and strict JSON reports to out_dir."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"autopsy_{result.dataset.dataset_id}_{result.metadata.run_id}"
-    html_path = out_dir / f"{stem}.html"
-    json_path = out_dir / f"{stem}.json"
+def save_report_bundle(result: RunResult, out_dir: Path | None = None) -> dict[str, Path]:
+    """Write both standalone HTML and strict JSON reports to out_dir.
+
+    When ``out_dir`` is omitted, writes to the configured NEUROVEIL reports
+    directory (``<NEUROVEIL_DATA_DIR>/reports`` or ``<repo>/data/reports``).
+    Filenames are sanitized for Windows and POSIX safety and verified to stay
+    inside ``target_dir``.
+    """
+    target_dir = out_dir if out_dir is not None else get_storage_paths(ensure_dirs=True).reports_dir
+    target_dir.mkdir(parents=True, exist_ok=True)
+    resolved_dir = target_dir.resolve(strict=False)
+
+    safe_dataset = _sanitize_filename_component(result.dataset.dataset_id, fallback="dataset")
+    safe_run = _sanitize_filename_component(result.metadata.run_id, fallback="run")
+    stem = f"autopsy_{safe_dataset}_{safe_run}"
+    html_path = target_dir / f"{stem}.html"
+    json_path = target_dir / f"{stem}.json"
+
+    for candidate in (html_path, json_path):
+        if resolved_dir not in candidate.resolve(strict=False).parents:
+            raise AutopsyError("Generated report path escaped the target output directory.")
+
     html_path.write_text(render_html_report(result), encoding="utf-8")
     json_path.write_text(export_run_json(result), encoding="utf-8")
     return {"html": html_path, "json": json_path}
