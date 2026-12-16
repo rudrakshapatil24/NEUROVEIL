@@ -287,9 +287,27 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_autopsy.ps1 -NoBrowser
 - **Visual Check:** Headless Edge screenshots (`1440×900`, Light & Dark) confirmed crisp `NEUROVEIL` + `See beyond the predictions.` sidebar lockup, clean topbar alignment, single-pill Sun/Moon switch, and zero duplication or layout overflow.
 
 ### Current Project State & Resume Point
-- **Completed & Verified:** Phases 1, 2, 3, 4, 5, 5.5, 5.6, 5.7, and **Phase 6 (Secure BYOM + Custom CSV Workflows + Reproducibility Hardening)**.
-- **Version Control Note:** Protected by Git baseline commit `87a595e` (`main`); Phase 6 changes are ready for your review and commit.
-- **Next Scheduled Phase (on user approval):** **Phase 7 — Portfolio Documentation & Polish (`README.md`, `docs/ARCHITECTURE.md`, `docs/LIMITATIONS.md`, and real measured `docs/AUTOPSY_BENCH_RESULTS.md`).**
+- **Completed & Verified:** **ALL 7 PHASES COMPLETE** — Phases 1, 2, 3, 4, 5, 5.5, 5.6, 5.7, 6 (commit `22d62e3`), and **Phase 7 (Portfolio Documentation & Polish)**.
+- **Version Control Note:** Protected by Git commits `87a595e` (Phase 5.7 baseline) and `22d62e3` (Phase 6 checkpoint) on `main`; Phase 7 documentation changes are staged-ready for your review and final commit.
+
+---
+
+## Phase 7 Verification Summary (Portfolio Documentation & Polish — VERIFIED)
+
+### Deliverables Created
+- `README.md` — Front-door portfolio overview, 3 original contributions, 3 workflows, live Light/Dark screenshots, Windows quickstart, verified quality summary, and documentation index.
+- `docs/ARCHITECTURE.md` — High-level Mermaid architecture diagram, M1–M8 responsibilities, `ModelAdapter`/`DemoTrainer`/`PredictionCache`, Workflows A & B data flows, all 21 REST API routes, Pydantic v2 contracts, and security architecture.
+- `docs/LIMITATIONS.md` — Honest accounting of binary-only v1 scope, Trust Indicator & Root-Cause Engine epistemic boundaries, fairness non-universality, evaluation-only BYOM unavailability, strict `.skops` allowlist trade-offs, and `.joblib`/`.pkl` non-sandbox disclosure.
+- `docs/AUTOPSY_BENCH_RESULTS.md` — Freshly measured Autopsy Bench report executed directly on commit `22d62e3` (`synthetic_clean`, `random_forest`, `seeds=(42, 43)`, `severity=0.85`, `49.26s` alongside dev servers): Injector Pre-Validation `100.0%` (`12/12`), Overall Detector Recall `100.0%` (`12/12`), Root-Cause Top-1 `90.0%` (`9/10`), Top-3 `100.0%` (`10/10`), Clean-Control FPR `0.0%` across all 5 tracked detectors.
+- `docs/BYOM_GUIDE.md` — Practical guide with copy-pasteable `skops.io.dump` pipeline export snippet, evaluation/reference CSV preparation, compatibility check walkthrough, evaluation-only interpretation, and `.joblib`/`.pkl` warning.
+- `docs/assets/case-setup-light.png` (`146 KB`), `docs/assets/overview-dark.png` (`148 KB`), `docs/assets/global-xai-dark.png` (`105 KB`) — Genuine `1440×900` screenshots captured from the live running application (`taiwan_credit` + `hist_gradient_boosting`), visually verified for zero errors, loading states, tooltips, or PII.
+
+### Verification Gate Results
+- **Internal Markdown Link & Image Validation:** `9` links/images checked, **`0` broken**.
+- **Python Linter (`ruff check autopsy_core backend tests`):** `All checks passed!` (`0` errors).
+- **Python Sanity Regression (`pytest tests/security/test_phase6_security.py tests/integration/test_phase6c_api.py`):** `13 passed` (full 91-test suite already verified on identical code at commit `22d62e3`).
+- **Frontend Tests & Build (`npm test; npm run build`):** `5/5` Vitest passed, `tsc -b && vite build` `0` errors (`46.27s`).
+- **Zero Application Code Drift:** `git status` confirms only `README.md`, `docs/`, and `PROJECT_STATUS.md` changed; zero changes to `autopsy_core/`, `backend/`, `frontend/`, `tests/`, or `pyproject.toml`.
 
 ---
 
@@ -382,4 +400,4 @@ cd frontend; npm test; npm run build
   - [x] **Sub-phase 6C — FastAPI Upload, TTL Store & Async Workflow Endpoints** *(VERIFIED — 14/14 pytest passed, ruff 0 errors)*
   - [x] **Sub-phase 6D — Frontend Workflows A & B + Component & Build Verification** *(VERIFIED — vitest 5/5, tsc+vite build 0 errors)*
   - [x] **Sub-phase 6E — Full Regression Gate & Final Phase 6 Status** *(VERIFIED — 91/91 pytest passed, ruff 0 errors, Git baseline `87a595e` intact)*
-- [ ] **Phase 7: Documentation & Portfolio Polish** — README, Architecture, Limitations, Real Measured Autopsy Bench Report
+- [x] **Phase 7: Documentation & Portfolio Polish** *(FULLY VERIFIED — `README.md`, `docs/ARCHITECTURE.md`, `docs/LIMITATIONS.md`, freshly measured `docs/AUTOPSY_BENCH_RESULTS.md` on commit `22d62e3`, `docs/BYOM_GUIDE.md`, 3 live `1440×900` screenshots in `docs/assets/`; 9/9 links valid, ruff 0 errors, vitest 5/5, tsc+vite build 0 errors, zero application code drift)*

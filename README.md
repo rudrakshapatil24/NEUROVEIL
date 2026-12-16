@@ -1,0 +1,103 @@
+# NEUROVEIL
+
+**See beyond the predictions.**
+
+*ML Model Intelligence & Diagnostics — Local-First, CPU-Oriented Binary Classification Diagnostic Platform*
+
+---
+
+## What is NEUROVEIL?
+
+NEUROVEIL is a local-first machine-learning diagnostic and investigation platform built to answer **why** a tabular binary classification model succeeds, fails, drifts, or behaves inequitably—not just report a headline accuracy score.
+
+Most ML tooling fragments diagnostics across separate scripts and libraries (metrics in one place, SHAP/LIME in another, Fairlearn in a third, ad-hoc drift scripts in a fourth). NEUROVEIL unifies **eight modular diagnostic engines (M1–M8)** behind a single `ModelAdapter` interface, a FastAPI backend, an interactive React + Plotly workspace (Light and Dark themes), and offline self-contained HTML/JSON case reports—running completely locally on a standard Windows CPU laptop with zero cloud dependencies, Docker, or external databases.
+
+### Version 1 Scope
+- **Task Type:** Tabular **binary classification** strictly (`TaskType.BINARY_CLASSIFICATION`). Multiclass classification and regression are explicitly rejected with `UnsupportedTaskError` (schema-ready for v2).
+- **Execution Model:** Local-first, CPU-only, deterministic seeding, bounded in-memory job & upload stores.
+
+---
+
+## Three Original Engineering Contributions
+
+1. **Autopsy Bench (`autopsy_core/bench/`)** — A self-verifying validation harness with **six parameterized fault injectors** (`noisy_target_leak`, `train_test_duplicates`, `subgroup_label_noise`, `subgroup_underrepresentation`, `test_covariate_shift`, `probability_miscalibration`) plus **clean control runs**. Every injector is independently validated before scoring, measuring real detector Recall, Root-Cause Top-1/Top-3 accuracy, and clean-control False-Positive Rate (FPR). See [Autopsy Bench Results](docs/AUTOPSY_BENCH_RESULTS.md).
+2. **Cross-Module Root-Cause Engine (`autopsy_core/modules/root_cause.py`)** — Deterministic evidence synthesis across M1–M7 using Jaccard slice overlap, Fisher's exact tests with Benjamini–Hochberg correction, and a minimum **2-step corroborating evidence gate**. Explicitly frames outputs as *statistical association hypotheses*, never proof of causation.
+3. **Explanation Trust Indicator (`autopsy_core/modules/local_investigator.py`)** — Per-row consistency and stability signal combining **SHAP vs. LIME top-$k$ feature & sign agreement**, **5-seed LIME stability**, **order-invariant k-NN OOD distance percentile**, and **correlated-feature cluster warnings**. Explicitly bounded: it measures explanation consistency and stability—**never** proof that an explanation is causally or factually correct.
+
+---
+
+## Three Supported Workflows
+
+| Workflow | Summary | Key Safeguards |
+|---|---|---|
+| **1. Built-in Benchmark** | One-click runs on 4 benchmark datasets (`breast_cancer`, `adult_income`, `taiwan_credit`, `synthetic_clean`) across 4 model families (`LogisticRegression`, `RandomForest`, `HistGradientBoosting`, `MLP`). | Stratified splits, leak-free `ColumnTransformer` pipelines, deterministic SHA-256 provenance. |
+| **2. Custom CSV → Train** | Upload any tabular CSV, inspect a 5-row preview and column profiles, pick a binary target & optional sensitive attributes, train a leak-free classifier, and run M1–M8 + offline reports. | `25 MB / 100,000 rows / 500 cols` caps, strict binary target validation, preprocessing fit strictly on `X_train`, high-cardinality OHE cap (`max_categories=50`). |
+| **3. Bring Your Own Model (BYOM)** | Upload your own fitted `.skops` model (recommended) or opt-in `.joblib`/`.pkl` + labelled evaluation CSV (+ optional reference training CSV), validate schema & 5-row dry-run compatibility, and run full supported diagnostics. | Exact reviewed `TRUSTED_SKOPS_TYPES` allowlist (zero wildcards), ZIP-bomb guard, explicit `.joblib`/`.pkl` risk acknowledgement, honest evaluation-only unavailability (no fabricated drift/gaps/OOD). |
+
+---
+
+## Application Preview
+
+### Case Setup (Light Mode — 3-Workflow Switcher)
+![NEUROVEIL Case Setup in Light Mode](docs/assets/case-setup-light.png)
+
+### Autopsy Overview (Dark Mode — Taiwan Credit Default + Histogram Gradient Boosting)
+![NEUROVEIL Autopsy Overview in Dark Mode](docs/assets/overview-dark.png)
+
+### Global Explainability (Dark Mode — SHAP, Permutation Importance & PDP/ICE)
+![NEUROVEIL Global XAI in Dark Mode](docs/assets/global-xai-dark.png)
+
+---
+
+## Quickstart (Windows)
+
+### Prerequisites
+- **Python 3.11+** (verified on Python `3.13.3`)
+- **Node.js 18+** & **npm**
+
+### 1. Set Up Backend & Python Environment
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+```
+
+### 2. Install Frontend Dependencies
+```powershell
+cd frontend
+npm install
+cd ..
+```
+
+### 3. Launch NEUROVEIL
+```powershell
+.\scripts\start_autopsy.ps1
+```
+This starts FastAPI on `http://127.0.0.1:8000` and the React/Vite UI on `http://localhost:5173`.
+
+> **Demo / Read-Only Mode:** Set `$env:DEMO_MODE="true"` before launching to disable all custom CSV and BYOM file-upload endpoints (`HTTP 403`) while keeping built-in benchmarks and Autopsy Bench active.
+
+---
+
+## Verified Quality & Benchmark Summary
+
+All results below are measured directly against the committed repository (`Python 3.13.3`, `scikit-learn 1.10.0`, `skops 0.16.0`, `shap 0.54.1`, `fairlearn 0.15.0`, Windows 11 CPU):
+
+| Verification Gate | Command | Verified Result |
+|---|---|---|
+| Python Linter | `.\.venv\Scripts\ruff.exe check autopsy_core backend tests` | **PASS** (`0` errors) |
+| Full Python Suite (Unit, Oracle, Property, Security, Integration) | `.\.venv\Scripts\pytest.exe tests/` | **PASS** (`91 passed`) |
+| External Statistical Oracles | `tests/oracle/` (`sklearn`, `scipy`, `fairlearn`) | **PASS** (`< 1e-6` exact match; `< 1e-12` bootstrap ROC/PR-AUC) |
+| SHAP Local Additivity Property | `tests/properties/test_phase3_properties.py` | **PASS** (`< 1e-4` across RF, HistGB, LogReg, MLP & one-hot categoricals) |
+| Autopsy Bench (`synthetic_clean`, RF, `seeds=(42,43)`, `severity=0.85`) | `autopsy_core.bench.run_autopsy_bench` (commit `22d62e3`) | **Recall `100.0%` (`12/12`)**, **RC Top-1 `90.0%`**, **RC Top-3 `100.0%`**, **Clean-Control FPR `0.0%`** |
+| Frontend Tests & Production Build | `cd frontend; npm test; npm run build` | **PASS** (`5/5` Vitest, `0` TypeScript/Vite errors) |
+
+---
+
+## Documentation
+
+- **[Architecture & System Design](docs/ARCHITECTURE.md)** — Module breakdown (M1–M8), data flows, REST API contracts, Pydantic schemas, and security architecture.
+- **[Limitations & Epistemic Boundaries](docs/LIMITATIONS.md)** — Honest accounting of v1 scope, statistical caveats, evaluation-only BYOM behavior, and pickle security boundaries.
+- **[Autopsy Bench Results](docs/AUTOPSY_BENCH_RESULTS.md)** — Freshly measured validation results, per-injector breakdown, environment details, and methodology caveats.
+- **[Bring Your Own Model (BYOM) Guide](docs/BYOM_GUIDE.md)** — Step-by-step `.skops` export snippet, evaluation CSV preparation, compatibility checks, and capability matrix reference.
+- **[Project Status & Phase History](PROJECT_STATUS.md)** — Complete phase-by-phase verification log from Phase 1 through Phase 7.
