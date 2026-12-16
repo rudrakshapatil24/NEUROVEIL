@@ -11,11 +11,11 @@
 | Format | Status | Security Policy |
 |---|---|---|
 | **`.skops`** | **Recommended** | Verified against NEUROVEIL's strict exact-type allowlist (`TRUSTED_SKOPS_TYPES`) + ZIP-bomb check before loading. |
-| **`.joblib`** | Opt-In Only (Local Trusted Files) | Blocked by default (`HTTP 403`). Requires explicit risk acknowledgement. |
-| **`.pkl`** | Opt-In Only (Local Trusted Files) | Blocked by default (`HTTP 403`). Requires explicit risk acknowledgement. |
+| **`.joblib`** | Server-Disabled by Default (Local Opt-In Only) | Blocked at the server level by default (`ALLOW_UNSAFE_PICKLE=false`, `HTTP 403`). Requires **both** `ALLOW_UNSAFE_PICKLE=true` (with `DEMO_MODE=false`) **and** explicit UI risk acknowledgement. |
+| **`.pkl`** | Server-Disabled by Default (Local Opt-In Only) | Blocked at the server level by default (`ALLOW_UNSAFE_PICKLE=false`, `HTTP 403`). Requires **both** `ALLOW_UNSAFE_PICKLE=true` (with `DEMO_MODE=false`) **and** explicit UI risk acknowledgement. |
 
 ### Why `.skops` Is Strongly Preferred
-Python's `pickle` and `joblib` formats execute arbitrary Python callables during deserialization. A malicious `.joblib` or `.pkl` file can run arbitrary code on your machine the moment it is loaded. By contrast, `.skops` stores model state in a structured ZIP archive whose referenced Python types are inspected **before** deserialization via `skops.io.get_untrusted_types()`. NEUROVEIL only loads `.skops` files whose types appear in its explicitly audited exact-type allowlist.
+Python's `pickle` and `joblib` formats execute arbitrary Python callables during deserialization. A malicious `.joblib` or `.pkl` file can run arbitrary code on your machine the moment it is loaded, and NEUROVEIL's validation/subprocess timeout does **not** constitute an OS-level security sandbox. UI acknowledgement alone cannot override the server's `ALLOW_UNSAFE_PICKLE=false` default, and `DEMO_MODE=true` always blocks uploads regardless of `ALLOW_UNSAFE_PICKLE`. Only enable `ALLOW_UNSAFE_PICKLE=true` locally for model files you explicitly trust. By contrast, `.skops` stores model state in a structured ZIP archive whose referenced Python types are inspected **before** deserialization via `skops.io.get_untrusted_types()`. NEUROVEIL only loads `.skops` files whose types appear in its explicitly audited exact-type allowlist.
 
 ---
 

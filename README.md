@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="docs/assets/neuroveil-logo-readme.png" alt="NEUROVEIL Logo" width="72" height="72" />
+</p>
+
 # NEUROVEIL
 
 **See beyond the predictions.**
@@ -75,29 +79,36 @@ cd ..
 ```
 This starts FastAPI on `http://127.0.0.1:8000` and the React/Vite UI on `http://localhost:5173`.
 
-> **Demo / Read-Only Mode:** Set `$env:DEMO_MODE="true"` before launching to disable all custom CSV and BYOM file-upload endpoints (`HTTP 403`) while keeping built-in benchmarks and Autopsy Bench active.
+> **Demo / Read-Only Mode & Configuration:** Set `$env:DEMO_MODE="true"` before launching to disable all custom CSV and BYOM file-upload endpoints (`HTTP 403`) while keeping built-in benchmarks and Autopsy Bench active. See [`.env.example`](.env.example) for all supported runtime security and storage environment variables (`ALLOW_UNSAFE_PICKLE=false`, `NEUROVEIL_DATA_DIR`, `NEUROVEIL_CORS_ORIGINS`, `NEUROVEIL_ENABLE_DOCS=false`, rate-limit/concurrency controls, and trusted-proxy settings).
 
 ---
 
 ## Verified Quality & Benchmark Summary
 
-All results below are measured directly against the committed repository (`Python 3.13.3`, `scikit-learn 1.10.0`, `skops 0.16.0`, `shap 0.54.1`, `fairlearn 0.15.0`, Windows 11 CPU):
+All results below are measured directly against the repository (`Python 3.13.3`, `scikit-learn 1.10.0`, `skops 0.16.0`, `shap 0.54.1`, `fairlearn 0.15.0`, Windows 11 CPU):
 
 | Verification Gate | Command | Verified Result |
 |---|---|---|
 | Python Linter | `.\.venv\Scripts\ruff.exe check autopsy_core backend tests` | **PASS** (`0` errors) |
-| Full Python Suite (Unit, Oracle, Property, Security, Integration) | `.\.venv\Scripts\pytest.exe tests/` | **PASS** (`91 passed`) |
+| Full Python Suite (Unit, Oracle, Property, Security, Integration) | `.\.venv\Scripts\pytest.exe -q tests/` | **PASS** (`154 passed`) |
 | External Statistical Oracles | `tests/oracle/` (`sklearn`, `scipy`, `fairlearn`) | **PASS** (`< 1e-6` exact match; `< 1e-12` bootstrap ROC/PR-AUC) |
 | SHAP Local Additivity Property | `tests/properties/test_phase3_properties.py` | **PASS** (`< 1e-4` across RF, HistGB, LogReg, MLP & one-hot categoricals) |
-| Autopsy Bench (`synthetic_clean`, RF, `seeds=(42,43)`, `severity=0.85`) | `autopsy_core.bench.run_autopsy_bench` (commit `22d62e3`) | **Recall `100.0%` (`12/12`)**, **RC Top-1 `90.0%`**, **RC Top-3 `100.0%`**, **Clean-Control FPR `0.0%`** |
+| Autopsy Bench (`synthetic_clean`, RF, `seeds=(42,43)`, `severity=0.85`) | `autopsy_core.bench.run_autopsy_bench` | **Recall `100.0%` (`12/12`)**, **RC Top-1 `90.0%`**, **RC Top-3 `100.0%`**, **Clean-Control FPR `0.0%`** |
 | Frontend Tests & Production Build | `cd frontend; npm test; npm run build` | **PASS** (`5/5` Vitest, `0` TypeScript/Vite errors) |
 
 ---
 
 ## Documentation
 
-- **[Architecture & System Design](docs/ARCHITECTURE.md)** — Module breakdown (M1–M8), data flows, REST API contracts, Pydantic schemas, and security architecture.
+- **[Architecture & System Design](docs/ARCHITECTURE.md)** — Module breakdown (M1–M8), data flows, REST API contracts, Pydantic schemas, storage management, and Phases 8A–8F security architecture.
 - **[Limitations & Epistemic Boundaries](docs/LIMITATIONS.md)** — Honest accounting of v1 scope, statistical caveats, evaluation-only BYOM behavior, and pickle security boundaries.
 - **[Autopsy Bench Results](docs/AUTOPSY_BENCH_RESULTS.md)** — Freshly measured validation results, per-injector breakdown, environment details, and methodology caveats.
-- **[Bring Your Own Model (BYOM) Guide](docs/BYOM_GUIDE.md)** — Step-by-step `.skops` export snippet, evaluation CSV preparation, compatibility checks, and capability matrix reference.
-- **[Project Status & Phase History](PROJECT_STATUS.md)** — Complete phase-by-phase verification log from Phase 1 through Phase 7.
+- **[Bring Your Own Model (BYOM) Guide](docs/BYOM_GUIDE.md)** — Step-by-step `.skops` export snippet, server-side `ALLOW_UNSAFE_PICKLE` policy, evaluation CSV preparation, compatibility checks, and capability matrix reference.
+- **[Environment Configuration Reference](.env.example)** — All supported runtime environment variables, safe defaults, and fail-closed security settings.
+- **[Project Status & Phase History](PROJECT_STATUS.md)** — Complete phase-by-phase verification log from Phase 1 through Phase 9B.
+
+---
+
+## License
+
+NEUROVEIL is released under the [MIT License](LICENSE).
