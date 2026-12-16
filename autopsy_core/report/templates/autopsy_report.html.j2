@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NEUROVEIL Report — {{ result.dataset.display_name }} ({{ result.model.model_name }})</title>
+  <style>
+    :root {
+      --bg: #0B0F17;
+      --card: #111827;
+      --card-elev: #1A2234;
+      --border: #1F2937;
+      --text: #F3F4F6;
+      --muted: #9CA3AF;
+      --accent: #38BDF8;
+      --teal: #2DD4BF;
+      --coral: #FB7185;
+      --amber: #FBBF24;
+      --blue: #60A5FA;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+    }
+    .container { max-width: 1080px; margin: 0 auto; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+    }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .tagline {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 2px 0 8px;
+    }
+    h1 { margin: 6px 0 8px; font-size: 28px; }
+    h2 { margin: 28px 0 12px; font-size: 20px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    h3 { margin: 14px 0 6px; font-size: 15px; }
+    .meta-row { color: var(--muted); font-size: 13px; font-family: ui-monospace, Consolas, monospace; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin: 16px 0 24px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .kpi-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 24px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; margin-top: 4px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-right: 8px;
+    }
+    .sev-critical { background: rgba(251, 113, 133, 0.16); color: var(--coral); border: 1px solid var(--coral); }
+    .sev-warning  { background: rgba(251, 191, 36, 0.16); color: var(--amber); border: 1px solid var(--amber); }
+    .sev-info     { background: rgba(96, 165, 250, 0.16); color: var(--blue); border: 1px solid var(--blue); }
+    .disclaimer {
+      background: var(--card-elev);
+      border-left: 3px solid var(--amber);
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text);
+      margin: 10px 0 14px;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    td.num, th.num { text-align: right; font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .svg-chart { max-width: 100%; height: auto; display: block; margin: 10px 0; }
+    .svg-label { fill: var(--text); font-size: 12px; }
+    .svg-num { fill: var(--muted); font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    @media print {
+      :root {
+        --bg: #FFFFFF;
+        --card: #FFFFFF;
+        --card-elev: #F8FAFC;
+        --border: #CBD5E1;
+        --text: #0F172A;
+        --muted: #475569;
+      }
+      body { padding: 12px; }
+      .card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="eyebrow">NEUROVEIL &middot; DIAGNOSTIC CASE FILE</div>
+      <div class="tagline">See beyond the predictions.</div>
+      <h1>{{ result.dataset.display_name }} &mdash; {{ result.model.model_name }}</h1>
+      <div class="meta-row">
+        Run ID: {{ result.metadata.run_id }} &middot;
+        Task: {{ result.dataset.task_type.value }} &middot;
+        Train/Test: {{ result.dataset.n_train }} / {{ result.dataset.n_test }} &middot;
+        Findings: {{ severity_counts.critical }} critical, {{ severity_counts.warning }} warning, {{ severity_counts.info }} info
+      </div>
+    </header>
+
+    <h2>1. Executive Summary</h2>
+    {% set tm = perf.get("test_metrics", {}) %}
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Test ROC-AUC</div>
+        <div class="kpi-value">{{ "%.3f"|format(tm.roc_auc) if tm.roc_auc is not none else "n/a" }}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Test PR-AUC</div>
+        <div class="kpi-value">{{ "%.3f"|format(tm.pr_auc) if tm.pr_auc is not none else "n/a" }}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Test F1 Score</div>
+        <div class="kpi-value">{{ "%.3f"|format(tm.f1) if tm.f1 is not none else "n/a" }}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Calibration ECE</div>
+        {% set ece = rel.get("calibration", {}).get("ece") %}
+        <div class="kpi-value">{{ "%.3f"|format(ece) if ece is not none else "n/a" }}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Candidate Root Causes</div>
+        <div class="kpi-value">{{ rce.get("n_hypotheses", 0) }}</div>
+      </div>
+    </div>
+
+    <h2>2. Cross-Module Root-Cause Hypotheses</h2>
+    <div class="disclaimer">{{ rce.get("disclaimer", "Hypotheses represent statistical associations, not proof of causation.") }}</div>
+    {% if rce.get("hypotheses") %}
+      {% for hyp in rce.hypotheses %}
+      <div class="card">
+        <h3>#{{ hyp.rank }} &middot; {{ hyp.title }} (Evidence Score: {{ "%.2f"|format(hyp.evidence_score) }})</h3>
+        <p>{{ hyp.simple_explanation }}</p>
+        <p class="muted">{{ hyp.technical_explanation }}</p>
+        <ul>
+          {% for step in hyp.evidence_chain %}
+          <li><strong>[{{ step.module }}]</strong> {{ step.summary }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="card"><p class="muted">No candidate root-cause hypotheses exceeded the minimum cross-module evidence threshold.</p></div>
+    {% endif %}
+
+    <h2>3. Diagnostic Findings (By Severity)</h2>
+    {% for f in result.findings %}
+    <div class="card">
+      <div>
+        <span class="badge sev-{{ f.severity.value }}">{{ f.severity.value }}</span>
+        <strong>{{ f.id }} &mdash; {{ f.title }}</strong>
+        <span class="muted">({{ f.module }}{% if f.sample_size is not none %}, n={{ f.sample_size }}{% endif %})</span>
+      </div>
+      <p>{{ f.simple_summary }}</p>
+      <p class="muted">{{ f.technical_detail }}</p>
+    </div>
+    {% else %}
+    <div class="card"><p class="muted">No diagnostic findings emitted.</p></div>
+    {% endfor %}
+
+    <h2>4. Feature Importance &amp; Calibration Evidence</h2>
+    <div class="card">
+      <h3>Top Feature Importance</h3>
+      {{ svg_imp | safe }}
+    </div>
+    <div class="card">
+      <h3>Calibration Reliability Diagram</h3>
+      {{ svg_cal | safe }}
+      <p class="muted">{{ rel.get("calibration", {}).get("binning_caveat", "") }}</p>
+    </div>
+
+    <h2>5. Fairness Profile (No Universal Fairness Score)</h2>
+    <div class="disclaimer">
+      Fairness cannot be collapsed into a single universal score. Group metrics below are reported with sample sizes and 95% bootstrap confidence intervals; subgroups with n &lt; {{ result.config.min_subgroup_size }} are suppressed from headline disparities.
+    </div>
+    {% if fair.get("attributes") %}
+      {% for attr_name, attr in fair.attributes.items() %}
+      <div class="card">
+        <h3>Sensitive Attribute: {{ attr_name }}</h3>
+        <table>
+          <thead>
+            <tr><th>Group</th><th class="num">n</th><th class="num">Selection Rate</th><th class="num">TPR (Recall)</th><th class="num">FPR</th><th class="num">Accuracy</th></tr>
+          </thead>
+          <tbody>
+            {% for g in attr.groups %}
+            {% set gm = g.metrics or {} %}
+            <tr>
+              <td>{{ g.group }}{% if g.suppressed %} <span class="muted">(suppressed: small n)</span>{% endif %}</td>
+              <td class="num">{{ g.sample_size }}</td>
+              <td class="num">{{ "%.3f"|format(gm.selection_rate) if gm.get("selection_rate") is not none else "n/a" }}</td>
+              <td class="num">{{ "%.3f"|format(gm.true_positive_rate) if gm.get("true_positive_rate") is not none else "n/a" }}</td>
+              <td class="num">{{ "%.3f"|format(gm.false_positive_rate) if gm.get("false_positive_rate") is not none else "n/a" }}</td>
+              <td class="num">{{ "%.3f"|format(gm.accuracy) if gm.get("accuracy") is not none else "n/a" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="card"><p class="muted">No sensitive attributes configured for this dataset.</p></div>
+    {% endif %}
+
+    <h2>6. Dataset Caveats &amp; Methodology Limitations</h2>
+    <div class="card">
+      <ul>
+        {% for c in result.dataset.caveats %}<li>{{ c }}</li>{% endfor %}
+        {% for lim in rce.get("limitations", []) %}<li>{{ lim }}</li>{% endfor %}
+      </ul>
+    </div>
+
+    <footer>
+      Reproducibility Footer &middot;
+      Seed: {{ result.metadata.random_state }} &middot;
+      Python: {{ result.metadata.python_version }} &middot;
+      Train SHA-256: {{ result.metadata.train_sha256[:16] }} &middot;
+      Test SHA-256: {{ result.metadata.test_sha256[:16] }} &middot;
+      Generated UTC: {{ result.metadata.created_at_utc }}
+    </footer>
+  </div>
+</body>
+</html>

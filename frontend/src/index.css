@@ -1,0 +1,152 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+   MODEL AUTOPSY — Editorial x Apple Liquid Glass Design Tokens
+   Separately crafted Light (warm alabaster & charcoal ink) and
+   Dark (sophisticated graphite & smoked glass) themes.
+   ============================================================================ */
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: 250 249 246;        /* #FAF9F6 warm alabaster paper */
+  --bg-surface: 255 255 255;       /* #FFFFFF crisp editorial card */
+  --bg-elevated: 245 244 240;      /* #F5F4F0 warm stone layer */
+  --bg-subtle: 239 238 233;        /* #EFEEE9 recessed control well */
+
+  --text-ink: 23 23 23;            /* #171717 editorial charcoal */
+  --text-muted: 82 82 82;          /* #525252 WCAG AA >= 7:1 */
+  --text-faint: 115 115 115;       /* #737373 WCAG AA >= 4.6:1 */
+
+  --border-hairline: 226 224 218;  /* #E2E0DA subtle warm border */
+  --accent-primary: 38 89 138;     /* #26598A restrained architectural steel-blue */
+
+  /* Okabe-Ito-compatible diagnostic semantics (zero neon) */
+  --tone-positive: 15 118 110;     /* #0F766E deep botanical teal */
+  --tone-warning: 180 83 9;        /* #B45309 warm ochre amber */
+  --tone-critical: 185 28 60;      /* #B91C3C editorial crimson */
+
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-sidebar: rgba(250, 249, 246, 0.78);
+  --glass-border: rgba(23, 23, 23, 0.08);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-card: 0 1px 2px rgba(23, 23, 23, 0.04), 0 8px 24px -12px rgba(23, 23, 23, 0.07);
+  --shadow-glass: 0 4px 20px -6px rgba(23, 23, 23, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --ambient-top: radial-gradient(900px 360px at 50% -120px, rgba(38, 89, 138, 0.045), transparent 70%);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: 14 15 17;           /* #0E0F11 deep graphite (never neon navy) */
+  --bg-surface: 22 23 26;          /* #16171A refined charcoal card */
+  --bg-elevated: 30 32 36;         /* #1E2024 elevated graphite */
+  --bg-subtle: 18 19 22;           /* #121316 recessed well */
+
+  --text-ink: 245 245 244;         /* #F5F5F4 warm crisp white */
+  --text-muted: 161 161 170;       /* #A1A1AA neutral pewter */
+  --text-faint: 113 113 122;       /* #71717A subtle metadata */
+
+  --border-hairline: 42 44 50;     /* #2A2C32 fine graphite hairline */
+  --accent-primary: 112 165 218;   /* #70A5DA calm desaturated steel-blue */
+
+  --tone-positive: 52 179 160;     /* #34B3A0 calm botanical teal */
+  --tone-warning: 224 163 58;      /* #E0A33A warm muted amber */
+  --tone-critical: 224 96 116;     /* #E06074 soft coral-crimson */
+
+  --glass-bg: rgba(22, 23, 26, 0.72);
+  --glass-sidebar: rgba(18, 19, 22, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.085);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.075);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px -14px rgba(0, 0, 0, 0.45);
+  --shadow-glass: 0 8px 30px -10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --ambient-top: radial-gradient(900px 360px at 50% -120px, rgba(112, 165, 218, 0.055), transparent 70%);
+}
+
+@layer base {
+  html {
+    background-color: rgb(var(--bg-canvas));
+    color: rgb(var(--text-ink));
+  }
+
+  body {
+    background-color: rgb(var(--bg-canvas));
+    background-image: var(--ambient-top);
+    background-attachment: fixed;
+    color: rgb(var(--text-ink));
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--border-hairline));
+    border-radius: 999px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Apple Liquid Glass — reserved for navigation chrome, floating bars & controls */
+.liquid-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-glass);
+}
+
+.liquid-sidebar {
+  background: var(--glass-sidebar);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-right: 1px solid var(--glass-border);
+}
+
+.liquid-pill {
+  background: rgb(var(--bg-subtle) / 0.85);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular);
+}
+
+/* Editorial Content Card — crisp, readable, quiet depth */
+.editorial-card {
+  background: rgb(var(--bg-surface));
+  border: 1px solid rgb(var(--border-hairline));
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.editorial-card-interactive:hover {
+  border-color: rgb(var(--accent-primary) / 0.45);
+}
+
+.page-enter {
+  animation: pageFadeIn 180ms ease-out;
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
