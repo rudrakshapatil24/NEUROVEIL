@@ -176,7 +176,11 @@ def profile_csv(
         else:
             inferred_kind = "categorical"
 
-        if miss_rate >= 0.30:
+        if miss_rate >= 1.0:
+            col_warnings.append(
+                "100% missing values — will be excluded automatically before training."
+            )
+        elif miss_rate >= 0.30:
             col_warnings.append(f"High missingness ({miss_rate * 100:.1f}%).")
         if _ID_NAME_RE.search(col) or (n_rows >= 20 and n_unique == n_rows and inferred_kind != "numeric"):
             col_warnings.append("Looks like an identifier column — consider dropping before training.")
@@ -300,7 +304,25 @@ def load_custom_binary_dataset(
         stratify=df[target_col],
     )
 
-    sens = [s for s in (sensitive_features or []) if s not in drops and s != target_col]
+    feature_cols = [c for c in df_train.columns if c != target_col]
+    all_nan_cols = [c for c in feature_cols if bool(df_train[c].isna().all())]
+    if all_nan_cols:
+        df_train = df_train.drop(columns=all_nan_cols)
+        df_test = df_test.drop(columns=all_nan_cols)
+        caveats.append(
+            "Excluded 100%-missing feature column(s) with no observed training values: "
+            + ", ".join(all_nan_cols)
+            + "."
+        )
+
+    remaining_features = [c for c in df_train.columns if c != target_col]
+    if not remaining_features:
+        raise SchemaValidationError(
+            "All feature columns contain 100% missing values (no usable features remain for training)."
+        )
+
+    excluded = set(drops) | set(all_nan_cols)
+    sens = [s for s in (sensitive_features or []) if s not in excluded and s != target_col]
     return validate_binary_dataset(
         df_train=df_train,
         df_test=df_test,
