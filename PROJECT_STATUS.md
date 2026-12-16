@@ -287,9 +287,37 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_autopsy.ps1 -NoBrowser
 - **Visual Check:** Headless Edge screenshots (`1440×900`, Light & Dark) confirmed crisp `NEUROVEIL` + `See beyond the predictions.` sidebar lockup, clean topbar alignment, single-pill Sun/Moon switch, and zero duplication or layout overflow.
 
 ### Current Project State & Resume Point
-- **Completed & Verified:** Phases 1, 2, 3, 4, 5, 5.5 (Editorial × Liquid Glass Redesign), 5.6 (Full QA, Bug Fixing & 1.6x–5.7x Performance Optimisation), and 5.7 (Header Cleanup & NEUROVEIL Branding).
-- **Version Control Note:** No `.git` repository is initialized in the workspace directory yet (`NO_GIT_REPO`); all files are saved directly on disk in OneDrive.
-- **Next Scheduled Phase (on user approval):** **Phase 6 — Stage 2 Secure Bring-Your-Own Model (`skops` primary, opt-in `.joblib`, schema/version checks, `DEMO_MODE` guard) + Edge-Case & Reproducibility Hardening.**
+- **Completed & Verified:** Phases 1, 2, 3, 4, 5, 5.5, 5.6, 5.7, and **Phase 6 (Secure BYOM + Custom CSV Workflows + Reproducibility Hardening)**.
+- **Version Control Note:** Protected by Git baseline commit `87a595e` (`main`); Phase 6 changes are ready for your review and commit.
+- **Next Scheduled Phase (on user approval):** **Phase 7 — Portfolio Documentation & Polish (`README.md`, `docs/ARCHITECTURE.md`, `docs/LIMITATIONS.md`, and real measured `docs/AUTOPSY_BENCH_RESULTS.md`).**
+
+---
+
+## Phase 6 Verification Summary (Secure BYOM + Custom CSV Workflows + Hardening — VERIFIED)
+
+### Exact Commands Executed
+```powershell
+.\.venv\Scripts\ruff.exe check autopsy_core backend tests
+.\.venv\Scripts\pytest.exe tests/
+cd frontend; npm test; npm run build
+```
+
+### Actual Measured Results
+- **Full Python Test Suite (`pytest tests/`):** **`91 passed, 1 warning in 213.21s`** (`exit 0`) — all 71 existing Phase 1–5.7 tests + 20 new Phase 6 tests:
+  - `tests/security/test_phase6_security.py` (9 tests): exact-type `TRUSTED_SKOPS_TYPES` allowlist (zero wildcards/broad prefixes), valid `.skops` pipelines (`LR`, `RF`, `HistGB`), custom callable `.skops` blocked, corrupt ZIP & 260 MB ZIP-bomb blocked, `.joblib`/`.pkl` blocked by default & warned when opted-in, enforceable subprocess timeout killing hanging pickle, regressor/multiclass/unfitted models rejected.
+  - `tests/unit/test_phase6a_core.py` (4 tests): CSV profiler, multiclass/regression rejection + zero-leakage custom CSV training (`StandardScaler.mean_` verified against `X_train` only), `ModelAdapter` string-label `classes_` & positive-class flipping, BYOM compatibility check & eval-only `LoadedDataset`.
+  - `tests/integration/test_phase6b_workflows.py` (3 tests): Workflow A byte-identical reproducibility + offline HTML/JSON report; Workflow B eval-only BYOM exact `<1e-12` sklearn oracle + honest unavailability of drift/baselines/overfitting/training-OOD + Trust Indicator capped at `<= medium`; Workflow B with reference training CSV unlocking full diagnostics.
+  - `tests/integration/test_phase6c_api.py` (4 tests): `DEMO_MODE=true` returns `403` on all upload & custom/BYOM endpoints, path traversal sanitization (no server paths exposed), `.joblib` 403 / untrusted `.skops` 422, full async API E2E for Workflow A & Workflow B + `explain-row` + `report.html` + `DELETE /api/uploads/{id}`.
+- **Python Linter (`ruff check`):** `All checks passed!` (`0 errors`).
+- **Frontend Tests (`vitest run`):** `5 passed (5)` in `frontend/src/__tests__/App.test.tsx` (including 3-mode workflow switcher and `DEMO_MODE` upload lock).
+- **Frontend Production Build (`tsc -b && vite build`):** `0 errors` (`built in 24.14s`).
+- **Git Baseline Preserved:** `87a595e chore: establish NEUROVEIL Phase 5.7 baseline` intact on `main`.
+
+### Documented Phase 6 Security & Epistemic Limitations
+1. **Trusted-Local-File Scope for `.joblib`/`.pkl`:** Although `.joblib`/`.pkl` pre-checks run in an isolated subprocess with enforceable `proc.kill()` timeout (`15s`) to prevent server hangs, standard Windows Python execution is **not** an OS-level security sandbox against arbitrary pickle code execution. `.joblib`/`.pkl` is explicitly restricted to a disclosed trusted-local-file opt-in workflow; `.skops` is strongly recommended.
+2. **Strict `.skops` Allowlist:** Unreviewed third-party estimators or custom `FunctionTransformer` callables are rejected by default for safety.
+3. **Evaluation-Only BYOM Unavailability:** When no reference training CSV is uploaded, M1 train-vs-test drift, train↔test overlap, M2 baselines, M3 overfitting gap, and M5 training-distribution OOD are explicitly marked unavailable (never fabricated), and the Explanation Trust Indicator is capped at `medium`.
+4. **In-Memory Staging & Upload Caps:** Staged uploads live in an isolated OS temp directory with a 30-minute TTL (`max_items=12`), capped at `25 MB / 100,000 rows / 500 cols` for CSV and `50 MB` (`250 MB` uncompressed ZIP) for models.
 
 ---
 
@@ -348,5 +376,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_autopsy.ps1 -NoBrowser
   - [x] **Phase 5.5 Visual Redesign Gate:** Editorial × Apple Liquid Glass Light/Dark/System theme system + live headless Edge visual inspection at `1440×900` & `1280×800` across Light & Dark themes and Plotly charts (0 layout/overflow defects)
   - [x] **Phase 5.6 Full QA & Performance Optimisation Gate:** 6 real bugs fixed, `1.6x–5.7x` verified speedups (`breast_cancer` `4.74s`, `taiwan_credit` `10.23s`, 14-trial Autopsy Bench `20.02s` with `100%` Recall / `90%` RC Top-1 / `100%` RC Top-3 / `0.0%` FPR), `71/71` pytest passed
   - [x] **Phase 5.7 Header Cleanup & NEUROVEIL Branding Gate:** Unified full view, single-pill Light/Dark switch, official **NEUROVEIL** — *See beyond the predictions.* branding verified across UI, offline HTML reports, FastAPI metadata, launcher, and tests
-- [ ] **Phase 6: Stage 2 Secure BYOM + Hardening** — `skops` + opt-in `.joblib` loader + Edge-Case & Reproducibility Test Suite
+- [x] **Phase 6: Stage 2 Secure BYOM + Custom CSV Workflows + Hardening** *(FULLY VERIFIED — 91/91 pytest passed, ruff 0 errors, vitest 5/5, tsc+vite build 0 errors)*
+  - [x] **Sub-phase 6A — Core Engine & Security Foundation** *(VERIFIED — 24/24 pytest passed, ruff 0 errors)*
+  - [x] **Sub-phase 6B — Honest Eval-Only BYOM Degradation & M8 Report Updates** *(VERIFIED — 15/15 pytest passed, ruff 0 errors)*
+  - [x] **Sub-phase 6C — FastAPI Upload, TTL Store & Async Workflow Endpoints** *(VERIFIED — 14/14 pytest passed, ruff 0 errors)*
+  - [x] **Sub-phase 6D — Frontend Workflows A & B + Component & Build Verification** *(VERIFIED — vitest 5/5, tsc+vite build 0 errors)*
+  - [x] **Sub-phase 6E — Full Regression Gate & Final Phase 6 Status** *(VERIFIED — 91/91 pytest passed, ruff 0 errors, Git baseline `87a595e` intact)*
 - [ ] **Phase 7: Documentation & Portfolio Polish** — README, Architecture, Limitations, Real Measured Autopsy Bench Report

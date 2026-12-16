@@ -24,6 +24,8 @@ import type {
   BenchJobStatus,
   BenchSummary,
   BuiltinDatasetInfo,
+  ByomRunRequest,
+  CustomTrainRunRequest,
   DemoModelInfo,
   HealthResponse,
   JobStatus,
@@ -176,43 +178,71 @@ export function App() {
     };
   }, []);
 
+  const pollSubmittedRun = (run_id: string, queuedStage: string) => {
+    setActiveJob({
+      run_id,
+      status: "queued",
+      stage: queuedStage,
+      progress_pct: 10,
+      error: null,
+    });
+
+    pollTimerRef.current = window.setInterval(async () => {
+      try {
+        const st = await api.getRunStatus(run_id);
+        setActiveJob(st);
+        if (st.status === "completed") {
+          stopPolling();
+          const full = await api.getRunResult(run_id);
+          setActiveRun(full);
+          setActiveJob(null);
+          setActiveTab("overview");
+        } else if (st.status === "failed") {
+          stopPolling();
+          setActiveJob(null);
+          setError(st.error ?? "Diagnostic run failed.");
+        }
+      } catch (pollErr: any) {
+        stopPolling();
+        setActiveJob(null);
+        setError(pollErr?.message ?? "Lost connection while polling diagnostic job.");
+      }
+    }, 900);
+  };
+
   const handleRunAutopsy = async (config: RunConfig) => {
     stopPolling();
     setError(null);
     try {
       const { run_id } = await api.startAsyncRun(config);
-      setActiveJob({
-        run_id,
-        status: "queued",
-        stage: "Queued diagnostic job...",
-        progress_pct: 10,
-        error: null,
-      });
-
-      pollTimerRef.current = window.setInterval(async () => {
-        try {
-          const st = await api.getRunStatus(run_id);
-          setActiveJob(st);
-          if (st.status === "completed") {
-            stopPolling();
-            const full = await api.getRunResult(run_id);
-            setActiveRun(full);
-            setActiveJob(null);
-            setActiveTab("overview");
-          } else if (st.status === "failed") {
-            stopPolling();
-            setActiveJob(null);
-            setError(st.error ?? "Diagnostic run failed.");
-          }
-        } catch (pollErr: any) {
-          stopPolling();
-          setActiveJob(null);
-          setError(pollErr?.message ?? "Lost connection while polling diagnostic job.");
-        }
-      }, 900);
+      pollSubmittedRun(run_id, "Queued diagnostic job...");
     } catch (err: any) {
       setActiveJob(null);
       setError(err?.message ?? "Failed to launch diagnostic run.");
+    }
+  };
+
+  const handleRunCustom = async (req: CustomTrainRunRequest) => {
+    stopPolling();
+    setError(null);
+    try {
+      const { run_id } = await api.startCustomTrainRun(req);
+      pollSubmittedRun(run_id, "Queued custom dataset training & diagnostic run...");
+    } catch (err: any) {
+      setActiveJob(null);
+      setError(err?.message ?? "Failed to launch custom diagnostic run.");
+    }
+  };
+
+  const handleRunByom = async (req: ByomRunRequest) => {
+    stopPolling();
+    setError(null);
+    try {
+      const { run_id } = await api.startByomRun(req);
+      pollSubmittedRun(run_id, "Queued BYOM diagnostic run...");
+    } catch (err: any) {
+      setActiveJob(null);
+      setError(err?.message ?? "Failed to launch BYOM diagnostic run.");
     }
   };
 
@@ -289,9 +319,12 @@ export function App() {
           datasets={datasets}
           models={models}
           viewMode={viewMode}
+          demoMode={Boolean(health?.demo_mode)}
           activeJob={activeJob}
           error={error}
           onRun={handleRunAutopsy}
+          onRunCustom={handleRunCustom}
+          onRunByom={handleRunByom}
           onCancel={handleCancelPolling}
         />
       );

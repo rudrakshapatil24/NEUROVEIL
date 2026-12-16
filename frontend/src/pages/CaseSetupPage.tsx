@@ -1,21 +1,29 @@
 import { useState } from "react";
-import { AlertCircle, Check, Cpu, Database, Play, Sliders, XCircle } from "lucide-react";
+import { AlertCircle, Check, Cpu, Database, FileSpreadsheet, Play, ShieldCheck, Sliders, XCircle } from "lucide-react";
 import type {
   BuiltinDatasetInfo,
+  ByomRunRequest,
+  CustomTrainRunRequest,
   DemoModelInfo,
   JobStatus,
   RunConfig,
   ViewMode,
 } from "../types/api";
 import { PageHeader } from "../components/Common";
+import { ByomPanel, CustomDatasetPanel } from "../components/CustomWorkflowPanels";
+
+type SetupMode = "builtin" | "custom" | "byom";
 
 interface CaseSetupPageProps {
   datasets: BuiltinDatasetInfo[];
   models: DemoModelInfo[];
   viewMode: ViewMode;
+  demoMode: boolean;
   activeJob: JobStatus | null;
   error: string | null;
   onRun: (config: RunConfig) => void;
+  onRunCustom: (req: CustomTrainRunRequest) => void;
+  onRunByom: (req: ByomRunRequest) => void;
   onCancel: () => void;
 }
 
@@ -23,11 +31,15 @@ export function CaseSetupPage({
   datasets,
   models,
   viewMode,
+  demoMode,
   activeJob,
   error,
   onRun,
+  onRunCustom,
+  onRunByom,
   onCancel,
 }: CaseSetupPageProps) {
+  const [mode, setMode] = useState<SetupMode>("builtin");
   const [datasetId, setDatasetId] = useState("breast_cancer");
   const [modelType, setModelType] = useState("random_forest");
   const [threshold, setThreshold] = useState(0.5);
@@ -55,8 +67,36 @@ export function CaseSetupPage({
       <PageHeader
         eyebrow="Step 01 · Case Configuration"
         title="Configure a Diagnostic Run"
-        subtitle="Choose a binary-classification benchmark dataset and model family. NEUROVEIL trains a leak-free pipeline and runs all diagnostic modules off the main thread."
+        subtitle="Run NEUROVEIL on a built-in benchmark, upload a custom binary CSV to train leak-free, or inspect your own trained model (.skops recommended)."
       />
+
+      {/* 3-Mode Workflow Switcher */}
+      <div className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-subtle/80 border border-hairline">
+        {(
+          [
+            { id: "builtin", label: "Built-in Benchmark", icon: <Database className="w-3.5 h-3.5" /> },
+            { id: "custom", label: "Custom CSV → Train", icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
+            { id: "byom", label: "Bring Your Own Model", icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+          ] as const
+        ).map((tab) => {
+          const active = mode === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMode(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium transition ${
+                active
+                  ? "bg-surface text-ink shadow-editorial border border-hairline"
+                  : "text-muted hover:text-ink border border-transparent"
+              }`}
+            >
+              {tab.icon}
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
       {error && (
         <div className="rounded-xl bg-critical/10 border border-critical/30 p-4 flex items-start gap-3 text-sm text-critical">
@@ -100,6 +140,20 @@ export function CaseSetupPage({
         </div>
       )}
 
+      {mode === "custom" && (
+        <CustomDatasetPanel
+          models={models}
+          demoMode={demoMode}
+          isRunning={isRunning}
+          onRunCustom={onRunCustom}
+        />
+      )}
+
+      {mode === "byom" && (
+        <ByomPanel demoMode={demoMode} isRunning={isRunning} onRunByom={onRunByom} />
+      )}
+
+      {mode === "builtin" && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Dataset Selection */}
         <section className="lg:col-span-6 space-y-3.5">
@@ -260,6 +314,7 @@ export function CaseSetupPage({
           </button>
         </section>
       </div>
+      )}
     </div>
   );
 }

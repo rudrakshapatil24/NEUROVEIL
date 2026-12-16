@@ -148,48 +148,64 @@ def inspect_model(
         cache.y_test_true, cache.y_test_pred, cache.y_test_proba
     )
 
+    has_train = bool(dataset.metadata.has_train_split and len(dataset.X_train) > 0)
     y_train_arr = dataset.y_train.to_numpy(dtype=int)
     y_test_arr = dataset.y_test.to_numpy(dtype=int)
 
-    # 1. Majority-Class Baseline (strategy='prior' => majority hard prediction + prior probs)
-    dummy = DummyClassifier(strategy="prior")
-    dummy.fit(dataset.X_train, y_train_arr)
-    dummy_pred = dummy.predict(dataset.X_test).astype(int)
-    dummy_proba_full = dummy.predict_proba(dataset.X_test)
-    if dummy_proba_full.shape[1] == 2:
-        pos_col = int(np.where(dummy.classes_ == 1)[0][0])
-        dummy_proba: np.ndarray | None = dummy_proba_full[:, pos_col].astype(float)
-    else:
-        dummy_proba = None
-    majority_metrics = compute_binary_metrics(y_test_arr, dummy_pred, dummy_proba)
-
-    # 2. Logistic Regression Baseline (fit strictly on X_train)
+    majority_metrics: dict[str, Any] | None = None
     logistic_metrics: dict[str, Any] | None = None
+    majority_note: str | None = None
     logistic_note: str | None = None
-    if len(np.unique(y_train_arr)) < 2:
-        logistic_note = "Skipped Logistic Regression baseline: y_train has fewer than 2 classes."
-    else:
-        try:
-            preprocessor = DemoTrainer.build_preprocessor(
-                numeric_features=dataset.metadata.numeric_features,
-                categorical_features=dataset.metadata.categorical_features,
-                scale_numeric=True,
-                dense_output=False,
-            )
-            lr_pipe = Pipeline(
-                [
-                    ("preprocessor", preprocessor),
-                    ("classifier", LogisticRegression(max_iter=1000, random_state=random_state)),
-                ]
-            )
-            lr_pipe.fit(dataset.X_train, y_train_arr)
-            lr_proba = np.clip(lr_pipe.predict_proba(dataset.X_test)[:, 1], 0.0, 1.0)
-            lr_pred = (lr_proba >= cache.decision_threshold).astype(int)
-            logistic_metrics = compute_binary_metrics(y_test_arr, lr_pred, lr_proba)
-        except (ValueError, RuntimeError) as exc:  # pragma: no cover - defensive fallback
-            logistic_note = f"Logistic Regression baseline failed to fit: {exc}"
 
-    vs_majority = _compute_deltas(evaluated_metrics, majority_metrics)
+    if not has_train:
+        majority_note = (
+            "Unavailable (evaluation-only BYOM run): no reference training CSV was supplied to fit a leak-free baseline."
+        )
+        logistic_note = (
+            "Unavailable (evaluation-only BYOM run): no reference training CSV was supplied to fit a leak-free baseline."
+        )
+    else:
+        # 1. Majority-Class Baseline (strategy='prior' => majority hard prediction + prior probs)
+        dummy = DummyClassifier(strategy="prior")
+        dummy.fit(dataset.X_train, y_train_arr)
+        dummy_pred = dummy.predict(dataset.X_test).astype(int)
+        dummy_proba_full = dummy.predict_proba(dataset.X_test)
+        if dummy_proba_full.shape[1] == 2:
+            pos_col = int(np.where(dummy.classes_ == 1)[0][0])
+            dummy_proba: np.ndarray | None = dummy_proba_full[:, pos_col].astype(float)
+        else:
+            dummy_proba = None
+        majority_metrics = compute_binary_metrics(y_test_arr, dummy_pred, dummy_proba)
+
+        # 2. Logistic Regression Baseline (fit strictly on X_train)
+        if len(np.unique(y_train_arr)) < 2:
+            logistic_note = "Skipped Logistic Regression baseline: y_train has fewer than 2 classes."
+        else:
+            try:
+                preprocessor = DemoTrainer.build_preprocessor(
+                    numeric_features=dataset.metadata.numeric_features,
+                    categorical_features=dataset.metadata.categorical_features,
+                    scale_numeric=True,
+                    dense_output=False,
+                )
+                lr_pipe = Pipeline(
+                    [
+                        ("preprocessor", preprocessor),
+                        ("classifier", LogisticRegression(max_iter=1000, random_state=random_state)),
+                    ]
+                )
+                lr_pipe.fit(dataset.X_train, y_train_arr)
+                lr_proba = np.clip(lr_pipe.predict_proba(dataset.X_test)[:, 1], 0.0, 1.0)
+                lr_pred = (lr_proba >= cache.decision_threshold).astype(int)
+                logistic_metrics = compute_binary_metrics(y_test_arr, lr_pred, lr_proba)
+            except (ValueError, RuntimeError) as exc:  # pragma: no cover - defensive fallback
+                logistic_note = f"Logistic Regression baseline failed to fit: {exc}"
+
+    vs_majority = (
+        _compute_deltas(evaluated_metrics, majority_metrics)
+        if majority_metrics is not None
+        else None
+    )
     vs_logistic = (
         _compute_deltas(evaluated_metrics, logistic_metrics)
         if logistic_metrics is not None
@@ -200,50 +216,51 @@ def inspect_model(
     findings: list[Finding] = []
     n_test = evaluated_metrics["n_samples"]
 
-    # MODEL-001: Model fails to beat majority-class baseline
-    ev_auc = evaluated_metrics["roc_auc"]
-    ev_acc = evaluated_metrics["accuracy"]
-    maj_acc = majority_metrics["accuracy"]
-    ev_f1 = evaluated_metrics["f1"]
-    maj_f1 = majority_metrics["f1"]
+    # MODEL-001: Model fails to beat majority-class baseline (only when baseline exists)
+    if majority_metrics is not None:
+        ev_auc = evaluated_metrics["roc_auc"]
+        ev_acc = evaluated_metrics["accuracy"]
+        maj_acc = majority_metrics["accuracy"]
+        ev_f1 = evaluated_metrics["f1"]
+        maj_f1 = majority_metrics["f1"]
 
-    fails_auc = ev_auc is not None and ev_auc <= 0.52
-    fails_hard = (
-        ev_acc is not None
-        and maj_acc is not None
-        and ev_f1 is not None
-        and maj_f1 is not None
-        and ev_acc <= maj_acc + 0.005
-        and ev_f1 <= maj_f1 + 0.01
-    )
-    if fails_auc or fails_hard:
-        findings.append(
-            Finding(
-                id="MODEL-001",
-                module="model_inspector",
-                severity=Severity.CRITICAL,
-                title="Evaluated model does not meaningfully beat the Majority-Class baseline",
-                simple_summary=(
-                    f"{model_meta.model_name} performs no better than always guessing the most "
-                    "common class. The model has not learned useful predictive signal."
-                ),
-                technical_detail=(
-                    f"Model accuracy={ev_acc}, F1={ev_f1}, ROC-AUC={ev_auc} vs. "
-                    f"Majority baseline accuracy={maj_acc}, F1={maj_f1}, ROC-AUC={majority_metrics['roc_auc']}."
-                ),
-                evidence={
-                    "evaluated": evaluated_metrics,
-                    "majority_baseline": majority_metrics,
-                    "deltas_vs_majority": vs_majority,
-                },
-                sample_size=n_test,
-                confidence=0.95,
-                suggested_actions=[
-                    "Check target alignment, feature preprocessing, and class imbalance.",
-                    "Inspect M1 Dataset Inspector for missingness, drift, or uninformative features.",
-                ],
-            )
+        fails_auc = ev_auc is not None and ev_auc <= 0.52
+        fails_hard = (
+            ev_acc is not None
+            and maj_acc is not None
+            and ev_f1 is not None
+            and maj_f1 is not None
+            and ev_acc <= maj_acc + 0.005
+            and ev_f1 <= maj_f1 + 0.01
         )
+        if fails_auc or fails_hard:
+            findings.append(
+                Finding(
+                    id="MODEL-001",
+                    module="model_inspector",
+                    severity=Severity.CRITICAL,
+                    title="Evaluated model does not meaningfully beat the Majority-Class baseline",
+                    simple_summary=(
+                        f"{model_meta.model_name} performs no better than always guessing the most "
+                        "common class. The model has not learned useful predictive signal."
+                    ),
+                    technical_detail=(
+                        f"Model accuracy={ev_acc}, F1={ev_f1}, ROC-AUC={ev_auc} vs. "
+                        f"Majority baseline accuracy={maj_acc}, F1={maj_f1}, ROC-AUC={majority_metrics['roc_auc']}."
+                    ),
+                    evidence={
+                        "evaluated": evaluated_metrics,
+                        "majority_baseline": majority_metrics,
+                        "deltas_vs_majority": vs_majority,
+                    },
+                    sample_size=n_test,
+                    confidence=0.95,
+                    suggested_actions=[
+                        "Check target alignment, feature preprocessing, and class imbalance.",
+                        "Inspect M1 Dataset Inspector for missingness, drift, or uninformative features.",
+                    ],
+                )
+            )
 
     # MODEL-002: Complex model does not outperform Logistic Regression baseline
     if (
@@ -342,10 +359,13 @@ def inspect_model(
         "pipeline_inspection": pipeline_info,
         "evaluated_model_metrics": evaluated_metrics,
         "baselines": {
+            "available": has_train,
+            "reason": None if has_train else majority_note,
             "majority_class": {
                 "name": "Majority-Class Baseline (DummyClassifier prior)",
                 "metrics": majority_metrics,
                 "deltas_model_minus_baseline": vs_majority,
+                "note": majority_note,
             },
             "logistic_regression": {
                 "name": "Logistic Regression Baseline (L2, C=1.0)",

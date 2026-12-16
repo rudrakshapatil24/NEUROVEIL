@@ -124,10 +124,29 @@
       <div class="meta-row">
         Run ID: {{ result.metadata.run_id }} &middot;
         Task: {{ result.dataset.task_type.value }} &middot;
-        Train/Test: {{ result.dataset.n_train }} / {{ result.dataset.n_test }} &middot;
+        Source: {{ result.dataset.source }} / {{ result.model.source }} &middot;
+        Train/Test: {{ result.dataset.n_train if result.dataset.has_train_split else "none (eval-only)" }} / {{ result.dataset.n_test }} &middot;
         Findings: {{ severity_counts.critical }} critical, {{ severity_counts.warning }} warning, {{ severity_counts.info }} info
       </div>
+      {% if result.model.model_sha256 %}
+      <div class="meta-row">Model SHA-256: {{ result.model.model_sha256[:16] }}...</div>
+      {% endif %}
     </header>
+
+    {% if result.model.security_warnings %}
+    <div class="disclaimer" style="border-color: rgba(245, 158, 11, 0.5);">
+      <strong>Security &amp; Loading Notices:</strong>
+      {% for w in result.model.security_warnings %}
+      <div>&bull; {{ w }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not result.dataset.has_train_split %}
+    <div class="disclaimer">
+      <strong>Evaluation-Only BYOM Run:</strong> No reference training CSV was supplied. Train-vs-test drift, train-test overlap, baseline retraining, overfitting gap, and training-distribution OOD checks are marked unavailable rather than fabricated.
+    </div>
+    {% endif %}
 
     <h2>1. Executive Summary</h2>
     {% set tm = perf.get("test_metrics", {}) %}

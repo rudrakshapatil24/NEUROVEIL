@@ -7,7 +7,7 @@ and Stage 2 (Bring-Your-Own Model) behave identically downstream.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -82,10 +82,19 @@ class ModelAdapter:
         feature_names: list[str],
         model_name: str | None = None,
         training_time_sec: float | None = None,
+        positive_class_label: Any | None = None,
+        source: Literal["demo_trainer", "byom_skops", "byom_joblib", "byom_pickle"] = "demo_trainer",
+        model_sha256: str | None = None,
+        saved_sklearn_version: str | None = None,
+        security_warnings: list[str] | None = None,
     ) -> None:
         self.estimator = estimator
         self.feature_names = list(feature_names)
         self.training_time_sec = training_time_sec
+        self.source = source
+        self.model_sha256 = model_sha256
+        self.saved_sklearn_version = saved_sklearn_version
+        self.security_warnings = list(security_warnings or [])
         final = _unwrap_final_estimator(estimator)
         self.model_name = model_name or type(final).__name__
 
@@ -96,6 +105,33 @@ class ModelAdapter:
                 f"Model outputs {len(classes)} classes ({list(classes)}). "
                 "NEUROVEIL v1 supports binary classification models only."
             )
+
+        self.classes_: list[Any] | None = list(classes) if classes is not None else None
+        self.positive_class_index: int = 1
+        self.positive_class_raw: Any = 1
+
+        if self.classes_ is not None:
+            if positive_class_label is not None:
+                matched_idx: int | None = None
+                for idx, cls_val in enumerate(self.classes_):
+                    if cls_val == positive_class_label or str(cls_val) == str(positive_class_label):
+                        matched_idx = idx
+                        break
+                if matched_idx is None:
+                    raise SchemaValidationError(
+                        f"positive_class_label={positive_class_label!r} not found in model "
+                        f"classes_={self.classes_}."
+                    )
+                self.positive_class_index = matched_idx
+                self.positive_class_raw = self.classes_[matched_idx]
+            else:
+                # Default: class value 1 if classes are {0, 1}, otherwise classes_[1]
+                if set(self.classes_) == {0, 1}:
+                    self.positive_class_index = self.classes_.index(1)
+                    self.positive_class_raw = 1
+                else:
+                    self.positive_class_index = 1
+                    self.positive_class_raw = self.classes_[1]
 
         self.supports_predict_proba = hasattr(estimator, "predict_proba")
         self.model_family = _detect_model_family(estimator)
@@ -111,9 +147,11 @@ class ModelAdapter:
         return X[self.feature_names]
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
-        """Return hard binary predictions {0, 1}."""
+        """Return hard binary predictions {0, 1} aligned to positive_class_raw."""
         X_aligned = self._align_features(X)
         preds = np.asarray(self.estimator.predict(X_aligned))
+        if self.classes_ is not None:
+            return (preds == self.positive_class_raw).astype(int)
         return preds.astype(int)
 
     def predict_proba_pos(self, X: pd.DataFrame) -> np.ndarray | None:
@@ -126,7 +164,7 @@ class ModelAdapter:
             raise UnsupportedTaskError(
                 f"Expected binary predict_proba shape (N, 2), got {proba.shape}."
             )
-        return np.clip(proba[:, 1], 0.0, 1.0)
+        return np.clip(proba[:, self.positive_class_index], 0.0, 1.0)
 
     def extract_metadata(self) -> ModelMetadata:
         """Build the Model Card metadata schema."""
@@ -145,4 +183,9 @@ class ModelAdapter:
             hyperparameters=_safe_hyperparameters(self.estimator),
             training_time_sec=self.training_time_sec,
             sklearn_version=sklearn.__version__,
+            source=self.source,
+            model_sha256=self.model_sha256,
+            saved_sklearn_version=self.saved_sklearn_version,
+            positive_class_label=str(self.positive_class_raw) if self.classes_ is not None else None,
+            security_warnings=list(self.security_warnings),
         )

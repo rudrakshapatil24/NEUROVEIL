@@ -324,6 +324,7 @@ def inspect_dataset(
 
     n_train = len(X_train)
     n_test = len(X_test)
+    has_train = bool(meta.has_train_split and n_train > 0)
     numeric_set = set(meta.numeric_features)
 
     # 1. Per-column quality, missingness-target, drift, and leakage
@@ -332,31 +333,36 @@ def inspect_dataset(
     drift_rows: list[dict[str, Any]] = []
     leakage_rows: list[dict[str, Any]] = []
 
-    train_has_both_classes = len(np.unique(y_train)) == 2
+    ref_y = y_train if has_train else y_test
+    ref_n = n_train if has_train else n_test
+    ref_has_both_classes = len(np.unique(ref_y)) == 2
 
     for col in meta.feature_names:
         is_num = col in numeric_set
         tr_col = X_train[col]
         te_col = X_test[col]
+        ref_col = tr_col if has_train else te_col
 
-        n_tr_miss = int(tr_col.isna().sum())
+        n_tr_miss = int(tr_col.isna().sum()) if has_train else 0
         n_te_miss = int(te_col.isna().sum())
-        tr_miss_rate = float(n_tr_miss / n_train) if n_train > 0 else 0.0
+        tr_miss_rate = float(n_tr_miss / n_train) if has_train else 0.0
         te_miss_rate = float(n_te_miss / n_test) if n_test > 0 else 0.0
 
         tr_non_null = tr_col.dropna()
         te_non_null = te_col.dropna()
-        n_tr_unique = int(tr_non_null.nunique())
+        ref_non_null = tr_non_null if has_train else te_non_null
+        n_tr_unique = int(tr_non_null.nunique()) if has_train else 0
         n_te_unique = int(te_non_null.nunique())
 
-        is_constant = n_tr_unique <= 1
+        n_ref_unique = n_tr_unique if has_train else n_te_unique
+        is_constant = n_ref_unique <= 1
         top_freq = (
-            float(tr_non_null.value_counts(normalize=True).iloc[0])
-            if len(tr_non_null) > 0
+            float(ref_non_null.value_counts(normalize=True).iloc[0])
+            if len(ref_non_null) > 0
             else 1.0
         )
-        is_near_constant = (not is_constant) and len(tr_non_null) >= 20 and top_freq >= 0.99
-        is_id_like = _is_id_like_column(col, tr_col, is_numeric=is_num)
+        is_near_constant = (not is_constant) and len(ref_non_null) >= 20 and top_freq >= 0.99
+        is_id_like = _is_id_like_column(col, ref_col, is_numeric=is_num)
 
         tr_iqr_out: int | None = None
         tr_rz_out: int | None = None
@@ -373,7 +379,7 @@ def inspect_dataset(
             te_iqr_out, _ = _numeric_outlier_counts(te_arr)
 
         unseen_cats: list[str] = []
-        if not is_num:
+        if not is_num and has_train:
             tr_cats = set(tr_non_null.astype(str).unique())
             te_cats = set(te_non_null.astype(str).unique())
             unseen_cats = sorted(te_cats - tr_cats)
@@ -407,25 +413,27 @@ def inspect_dataset(
             }
         )
 
-        # Missingness-vs-target association test on train
-        if 0 < n_tr_miss < n_train:
-            miss_mask = tr_col.isna().to_numpy()
-            pos_miss = float(np.mean(y_train[miss_mask]))
-            pos_pres = float(np.mean(y_train[~miss_mask]))
+        # Missingness-vs-target association test (on train if present, else eval split)
+        n_ref_miss = n_tr_miss if has_train else n_te_miss
+        ref_miss_rate = tr_miss_rate if has_train else te_miss_rate
+        if 0 < n_ref_miss < ref_n:
+            miss_mask = ref_col.isna().to_numpy()
+            pos_miss = float(np.mean(ref_y[miss_mask]))
+            pos_pres = float(np.mean(ref_y[~miss_mask]))
             rate_diff = pos_miss - pos_pres
 
             p_val_miss: float | None = None
             test_used = "skipped"
-            if train_has_both_classes:
-                n_m1 = int(np.sum(y_train[miss_mask] == 1))
-                n_m0 = int(np.sum(y_train[miss_mask] == 0))
-                n_p1 = int(np.sum(y_train[~miss_mask] == 1))
-                n_p0 = int(np.sum(y_train[~miss_mask] == 0))
+            if ref_has_both_classes:
+                n_m1 = int(np.sum(ref_y[miss_mask] == 1))
+                n_m0 = int(np.sum(ref_y[miss_mask] == 0))
+                n_p1 = int(np.sum(ref_y[~miss_mask] == 1))
+                n_p0 = int(np.sum(ref_y[~miss_mask] == 0))
                 table = np.array([[n_m0, n_m1], [n_p0, n_p1]], dtype=int)
                 row_sums = table.sum(axis=1, keepdims=True)
                 col_sums = table.sum(axis=0, keepdims=True)
                 expected = (row_sums @ col_sums) / max(1, int(table.sum()))
-                if float(np.min(expected)) < 5.0 or n_train < 40:
+                if float(np.min(expected)) < 5.0 or ref_n < 40:
                     _, p_val_raw = stats.fisher_exact(table)
                     p_val_miss = float(p_val_raw)
                     test_used = "fisher_exact"
@@ -437,8 +445,8 @@ def inspect_dataset(
             missingness_tests.append(
                 {
                     "feature": col,
-                    "n_missing": n_tr_miss,
-                    "missing_rate": tr_miss_rate,
+                    "n_missing": n_ref_miss,
+                    "missing_rate": ref_miss_rate,
                     "positive_rate_when_missing": pos_miss,
                     "positive_rate_when_present": pos_pres,
                     "rate_difference": float(rate_diff),
@@ -448,86 +456,86 @@ def inspect_dataset(
                 }
             )
 
-        # Distribution drift (train vs test)
-        if is_num:
-            tr_clean = pd.to_numeric(tr_col, errors="coerce").to_numpy(dtype=float)
-            te_clean = pd.to_numeric(te_col, errors="coerce").to_numpy(dtype=float)
-            tr_clean = tr_clean[np.isfinite(tr_clean)]
-            te_clean = te_clean[np.isfinite(te_clean)]
+        # Distribution drift (train vs test) — ONLY when reference training split exists
+        if has_train:
+            if is_num:
+                tr_clean = pd.to_numeric(tr_col, errors="coerce").to_numpy(dtype=float)
+                te_clean = pd.to_numeric(te_col, errors="coerce").to_numpy(dtype=float)
+                tr_clean = tr_clean[np.isfinite(tr_clean)]
+                te_clean = te_clean[np.isfinite(te_clean)]
 
-            ks_stat: float | None = None
-            p_val_drift: float | None = None
-            if len(tr_clean) > 0 and len(te_clean) > 0:
-                ks_res = stats.ks_2samp(tr_clean, te_clean)
-                ks_stat = float(ks_res.statistic)
-                p_val_drift = float(ks_res.pvalue)
-            psi_val = compute_numeric_psi(tr_clean, te_clean)
-            drift_rows.append(
-                {
-                    "feature": col,
-                    "kind": "numeric",
-                    "test": "ks_2samp",
-                    "statistic": ks_stat,
-                    "p_value": p_val_drift,
-                    "p_value_bh": None,
-                    "psi": psi_val,
-                    "drift_flag": False,
-                }
-            )
-        else:
-            tr_cat = tr_non_null.astype(str)
-            te_cat = te_non_null.astype(str)
-            chi2_stat: float | None = None
-            p_val_cat: float | None = None
-            if len(tr_cat) > 0 and len(te_cat) > 0:
-                tr_vc = tr_cat.value_counts()
-                te_vc = te_cat.value_counts()
-                cats = sorted(set(tr_vc.index) | set(te_vc.index))
-                if len(cats) >= 2:
-                    contingency = np.array(
-                        [
-                            [int(tr_vc.get(c, 0)) for c in cats],
-                            [int(te_vc.get(c, 0)) for c in cats],
-                        ],
-                        dtype=int,
-                    )
-                    # Exclude all-zero columns (should not happen)
-                    valid_cols = contingency.sum(axis=0) > 0
-                    contingency = contingency[:, valid_cols]
-                    if contingency.shape[1] >= 2:
-                        c2, pv, _, _ = stats.chi2_contingency(contingency)
-                        chi2_stat = float(c2)
-                        p_val_cat = float(pv)
+                ks_stat: float | None = None
+                p_val_drift: float | None = None
+                if len(tr_clean) > 0 and len(te_clean) > 0:
+                    ks_res = stats.ks_2samp(tr_clean, te_clean)
+                    ks_stat = float(ks_res.statistic)
+                    p_val_drift = float(ks_res.pvalue)
+                psi_val = compute_numeric_psi(tr_clean, te_clean)
+                drift_rows.append(
+                    {
+                        "feature": col,
+                        "kind": "numeric",
+                        "test": "ks_2samp",
+                        "statistic": ks_stat,
+                        "p_value": p_val_drift,
+                        "p_value_bh": None,
+                        "psi": psi_val,
+                        "drift_flag": False,
+                    }
+                )
+            else:
+                tr_cat = tr_non_null.astype(str)
+                te_cat = te_non_null.astype(str)
+                chi2_stat: float | None = None
+                p_val_cat: float | None = None
+                if len(tr_cat) > 0 and len(te_cat) > 0:
+                    tr_vc = tr_cat.value_counts()
+                    te_vc = te_cat.value_counts()
+                    cats = sorted(set(tr_vc.index) | set(te_vc.index))
+                    if len(cats) >= 2:
+                        contingency = np.array(
+                            [
+                                [int(tr_vc.get(c, 0)) for c in cats],
+                                [int(te_vc.get(c, 0)) for c in cats],
+                            ],
+                            dtype=int,
+                        )
+                        valid_cols = contingency.sum(axis=0) > 0
+                        contingency = contingency[:, valid_cols]
+                        if contingency.shape[1] >= 2:
+                            c2, pv, _, _ = stats.chi2_contingency(contingency)
+                            chi2_stat = float(c2)
+                            p_val_cat = float(pv)
+                        else:
+                            chi2_stat = 0.0
+                            p_val_cat = 1.0
                     else:
                         chi2_stat = 0.0
                         p_val_cat = 1.0
-                else:
-                    chi2_stat = 0.0
-                    p_val_cat = 1.0
 
-            psi_val = compute_categorical_psi(tr_cat, te_cat)
-            drift_rows.append(
-                {
-                    "feature": col,
-                    "kind": "categorical",
-                    "test": "chi2_contingency",
-                    "statistic": chi2_stat,
-                    "p_value": p_val_cat,
-                    "p_value_bh": None,
-                    "psi": psi_val,
-                    "drift_flag": False,
-                }
-            )
+                psi_val = compute_categorical_psi(tr_cat, te_cat)
+                drift_rows.append(
+                    {
+                        "feature": col,
+                        "kind": "categorical",
+                        "test": "chi2_contingency",
+                        "statistic": chi2_stat,
+                        "p_value": p_val_cat,
+                        "p_value_bh": None,
+                        "psi": psi_val,
+                        "drift_flag": False,
+                    }
+                )
 
-        # Single-feature target leakage scan (strictly on train)
-        if train_has_both_classes:
+        # Single-feature target leakage scan (on train if available, else eval split)
+        if ref_has_both_classes:
             if is_num:
-                tr_num = pd.to_numeric(tr_col, errors="coerce").to_numpy(dtype=float)
-                valid = np.isfinite(tr_num)
-                if np.sum(valid) >= 4 and len(np.unique(y_train[valid])) == 2 and len(np.unique(tr_num[valid])) >= 2:
-                    raw_auc = float(roc_auc_score(y_train[valid], tr_num[valid]))
+                ref_num = pd.to_numeric(ref_col, errors="coerce").to_numpy(dtype=float)
+                valid = np.isfinite(ref_num)
+                if np.sum(valid) >= 4 and len(np.unique(ref_y[valid])) == 2 and len(np.unique(ref_num[valid])) >= 2:
+                    raw_auc = float(roc_auc_score(ref_y[valid], ref_num[valid]))
                     eff_auc = float(max(raw_auc, 1.0 - raw_auc))
-                    sp_res = stats.spearmanr(tr_num[valid], y_train[valid])
+                    sp_res = stats.spearmanr(ref_num[valid], ref_y[valid])
                     sp_r = float(sp_res.statistic) if np.isfinite(sp_res.statistic) else None
                     leakage_rows.append(
                         {
@@ -540,7 +548,7 @@ def inspect_dataset(
                         }
                     )
             else:
-                oof_auc = _categorical_oof_auc(tr_col, y_train, random_state=random_state)
+                oof_auc = _categorical_oof_auc(ref_col, ref_y, random_state=random_state)
                 if oof_auc is not None:
                     leakage_rows.append(
                         {
@@ -572,18 +580,34 @@ def inspect_dataset(
     leakage_rows.sort(key=lambda r: r["univariate_auc"], reverse=True)
 
     # 2. Duplicates & train-test overlap
-    duplicates = _detect_duplicates_and_overlap(X_train, X_test, dataset.y_train)
+    if has_train:
+        duplicates = _detect_duplicates_and_overlap(X_train, X_test, dataset.y_train)
+        duplicates["train_test_overlap_available"] = True
+    else:
+        test_feature_dups = int(X_test.duplicated().sum()) if n_test > 0 else 0
+        duplicates = {
+            "train_feature_duplicates": 0,
+            "train_exact_duplicates": 0,
+            "train_duplicate_rate": 0.0,
+            "test_feature_duplicates": test_feature_dups,
+            "test_duplicate_rate": float(test_feature_dups / n_test) if n_test > 0 else 0.0,
+            "n_train_test_overlap": 0,
+            "train_test_overlap_rate": 0.0,
+            "train_test_overlap_available": False,
+            "overlap_unavailable_reason": "No reference training CSV supplied; train-test overlap cannot be measured.",
+        }
 
-    # 3. Class imbalance
-    tr_pos_rate = float(np.mean(y_train)) if n_train > 0 else 0.0
+    # 3. Class imbalance (use train if available, else eval split)
+    tr_pos_rate = float(np.mean(y_train)) if has_train else None
     te_pos_rate = float(np.mean(y_test)) if n_test > 0 else 0.0
-    min_rate = min(tr_pos_rate, 1.0 - tr_pos_rate)
+    ref_pos_rate = tr_pos_rate if tr_pos_rate is not None else te_pos_rate
+    min_rate = min(ref_pos_rate, 1.0 - ref_pos_rate)
     imbalance_ratio = float((1.0 - min_rate) / min_rate) if min_rate > 0.0 else None
     class_imbalance = {
         "train_positive_rate": tr_pos_rate,
         "test_positive_rate": te_pos_rate,
-        "train_n_positive": int(np.sum(y_train == 1)),
-        "train_n_negative": int(np.sum(y_train == 0)),
+        "train_n_positive": int(np.sum(y_train == 1)) if has_train else 0,
+        "train_n_negative": int(np.sum(y_train == 0)) if has_train else 0,
         "test_n_positive": int(np.sum(y_test == 1)),
         "test_n_negative": int(np.sum(y_test == 0)),
         "minority_class_rate": min_rate,
@@ -823,6 +847,12 @@ def inspect_dataset(
         "duplicates": duplicates,
         "columns": column_profiles,
         "missingness_target_associations": missingness_tests,
+        "drift_available": has_train,
+        "drift_unavailable_reason": (
+            None
+            if has_train
+            else "No reference training CSV supplied; train-vs-test drift cannot be measured."
+        ),
         "drift": drift_rows,
         "leakage_scan": leakage_rows,
         "limitations": DATASET_INSPECTOR_LIMITATIONS,

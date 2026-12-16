@@ -444,10 +444,13 @@ def compute_noise_flip_robustness(
     base_proba = cache.y_test_proba[eval_idx] if cache.y_test_proba is not None else None
 
     # Precompute training std for numeric features and observed vocab for categoricals
+    # (Fall back to evaluation split with explicit disclosure when no training split exists)
+    has_train = bool(dataset.metadata.has_train_split and len(dataset.X_train) > 0)
+    scale_df = dataset.X_train if has_train else dataset.X_test
     num_stds: dict[str, float] = {}
     for col in dataset.metadata.numeric_features:
-        if col in dataset.X_train.columns:
-            vals = pd.to_numeric(dataset.X_train[col], errors="coerce").to_numpy(dtype=float)
+        if col in scale_df.columns:
+            vals = pd.to_numeric(scale_df[col], errors="coerce").to_numpy(dtype=float)
             finite = vals[np.isfinite(vals)]
             std = float(np.std(finite)) if len(finite) > 1 else 0.0
             if std > 0.0:
@@ -455,8 +458,8 @@ def compute_noise_flip_robustness(
 
     cat_vocabs: dict[str, list[Any]] = {}
     for col in dataset.metadata.categorical_features:
-        if col in dataset.X_train.columns:
-            vals = dataset.X_train[col].dropna().unique().tolist()
+        if col in scale_df.columns:
+            vals = scale_df[col].dropna().unique().tolist()
             if len(vals) >= 2:
                 cat_vocabs[col] = sorted(vals, key=str)
 

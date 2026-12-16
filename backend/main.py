@@ -13,23 +13,54 @@ import threading
 import uuid
 from collections import OrderedDict
 from dataclasses import asdict
-from typing import Any
+from pathlib import Path
+from typing import Annotated, Any
 
 import sklearn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 import autopsy_core
-from autopsy_core.adapters import DEMO_MODELS
+from autopsy_core.adapters import (
+    DEMO_MODELS,
+    MAX_MODEL_FILE_BYTES,
+    DemoTrainer,
+    LoadedModelArtifact,
+    ModelAdapter,
+    load_model_securely,
+    validate_byom_compatibility,
+)
 from autopsy_core.bench import FAULT_INJECTORS, run_autopsy_bench
-from autopsy_core.datasets import list_builtin_datasets
-from autopsy_core.exceptions import AutopsyError, SchemaValidationError, UnsupportedTaskError
+from autopsy_core.datasets import (
+    MAX_CSV_FILE_BYTES,
+    list_builtin_datasets,
+    load_byom_evaluation_dataset,
+    load_custom_binary_dataset,
+    profile_csv,
+)
+from autopsy_core.exceptions import (
+    AutopsyError,
+    ModelLoadSecurityError,
+    SchemaValidationError,
+    UnsupportedTaskError,
+)
 from autopsy_core.pipeline import RunArtifacts, run_autopsy_with_artifacts
 from autopsy_core.report import export_run_json, render_html_report
-from autopsy_core.schemas import RunConfig, RunResult, TaskType
+from autopsy_core.schemas import (
+    ByomRunRequest,
+    CompatibilityCheckRequest,
+    CompatibilityCheckResult,
+    CustomTrainRunRequest,
+    RunConfig,
+    RunResult,
+    TaskType,
+    UploadedDatasetProfile,
+    UploadedModelProfile,
+)
+from backend.upload_store import UploadStore, UploadTooLargeError, UploadValidationError
 
 DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
 _MAX_STORED_RUNS = 20
@@ -174,8 +205,9 @@ class _BenchStore:
             return res
 
 
-def create_app() -> FastAPI:
+def create_app(demo_mode: bool | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
+    is_demo_mode = DEMO_MODE if demo_mode is None else bool(demo_mode)
     app = FastAPI(
         title="NEUROVEIL API",
         version=autopsy_core.__version__,
@@ -183,8 +215,19 @@ def create_app() -> FastAPI:
     )
     store = _RunStore()
     bench_store = _BenchStore()
+    upload_store = UploadStore()
     # Limit concurrent heavy CPU jobs so a normal Windows laptop never thrashes
     cpu_semaphore = threading.Semaphore(2)
+
+    def _require_uploads_allowed() -> None:
+        if is_demo_mode:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Custom dataset and model uploads are disabled in DEMO_MODE. "
+                    "Run NEUROVEIL locally with DEMO_MODE=false to enable uploads."
+                ),
+            )
 
     app.add_middleware(
         CORSMiddleware,
@@ -209,7 +252,7 @@ def create_app() -> FastAPI:
         return {
             "status": "ok",
             "version": autopsy_core.__version__,
-            "demo_mode": DEMO_MODE,
+            "demo_mode": is_demo_mode,
             "supported_tasks": [TaskType.BINARY_CLASSIFICATION.value],
             "python_version": platform.python_version(),
             "sklearn_version": sklearn.__version__,
@@ -411,6 +454,357 @@ def create_app() -> FastAPI:
                 )
             raise HTTPException(status_code=404, detail=f"Autopsy Bench job {bench_id!r} not found.")
         return res
+
+    # --- Phase 6: Stage 2 Custom Dataset & Secure BYOM Endpoints ---
+
+    @app.post("/api/uploads/csv", response_model=UploadedDatasetProfile)
+    async def upload_csv(
+        file: Annotated[UploadFile, File(...)],
+        role: Annotated[str, Form()] = "dataset",
+    ) -> UploadedDatasetProfile:
+        """Upload and profile a custom CSV (dataset, BYOM eval, or optional BYOM train)."""
+        _require_uploads_allowed()
+        if role not in ("dataset", "eval", "train"):
+            raise HTTPException(status_code=400, detail=f"Invalid CSV role {role!r}.")
+        try:
+            staged = await upload_store.save_upload(
+                file,
+                kind="csv",
+                role=role,
+                allowed_extensions=("csv",),
+                max_bytes=MAX_CSV_FILE_BYTES,
+            )
+        except UploadTooLargeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except UploadValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        try:
+            return await run_in_threadpool(
+                profile_csv,
+                staged.file_path,
+                upload_id=staged.upload_id,
+                display_filename=staged.display_filename,
+                role=role,  # type: ignore[arg-type]
+                expires_at_utc=staged.expires_at_utc,
+            )
+        except (SchemaValidationError, UnsupportedTaskError) as exc:
+            upload_store.delete(staged.upload_id)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/uploads/model", response_model=UploadedModelProfile)
+    async def upload_model(
+        file: Annotated[UploadFile, File(...)],
+        allow_unsafe_pickle: Annotated[bool, Form()] = False,
+    ) -> UploadedModelProfile:
+        """Upload, security-scan, and inspect a trained binary classification model."""
+        _require_uploads_allowed()
+        try:
+            staged = await upload_store.save_upload(
+                file,
+                kind="model",
+                role="model",
+                allowed_extensions=("skops", "joblib", "pkl"),
+                max_bytes=MAX_MODEL_FILE_BYTES,
+            )
+        except UploadTooLargeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except UploadValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        try:
+            artifact = await run_in_threadpool(
+                load_model_securely,
+                staged.file_path,
+                allow_unsafe_pickle=allow_unsafe_pickle,
+            )
+        except ModelLoadSecurityError as exc:
+            upload_store.delete(staged.upload_id)
+            status_code = 403 if "explicit unsafe-loading" in str(exc) else 422
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+        except (SchemaValidationError, UnsupportedTaskError) as exc:
+            upload_store.delete(staged.upload_id)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        upload_store.attach_artifact(staged.upload_id, artifact)
+        temp_adapter = ModelAdapter(
+            estimator=artifact.estimator,
+            feature_names=artifact.expected_features or [f"f{i}" for i in range(artifact.n_features_expected or 1)],
+            model_name=Path(staged.display_filename).stem,
+            source=f"byom_{artifact.format}" if artifact.format != "pkl" else "byom_pickle",  # type: ignore[arg-type]
+            model_sha256=artifact.sha256,
+            saved_sklearn_version=artifact.saved_sklearn_version,
+            security_warnings=artifact.warnings,
+        )
+        return UploadedModelProfile(
+            model_upload_id=staged.upload_id,
+            filename=staged.display_filename,
+            format=artifact.format,
+            sha256=artifact.sha256,
+            file_size_bytes=artifact.file_size_bytes,
+            security_status=artifact.security_status,
+            trusted_types_checked=artifact.trusted_types_checked,
+            warnings=artifact.warnings,
+            model_metadata=temp_adapter.extract_metadata(),
+            expected_features=artifact.expected_features,
+            n_features_expected=artifact.n_features_expected,
+            classes=[str(c) for c in artifact.classes],
+            sklearn_version_match=artifact.sklearn_version_match,
+            expires_at_utc=staged.expires_at_utc,
+        )
+
+    @app.post("/api/uploads/validate-compatibility", response_model=CompatibilityCheckResult)
+    async def validate_compatibility(req: CompatibilityCheckRequest) -> CompatibilityCheckResult:
+        """Validate uploaded model + labelled evaluation CSV (+ optional training CSV)."""
+        _require_uploads_allowed()
+        model_rec = upload_store.get(req.model_upload_id, expected_kind="model")
+        if model_rec is None or not isinstance(model_rec.artifact, LoadedModelArtifact):
+            raise HTTPException(
+                status_code=404,
+                detail="Staged model upload not found or expired. Please re-upload the model.",
+            )
+        eval_rec = upload_store.get(req.eval_upload_id, expected_kind="csv")
+        if eval_rec is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Staged evaluation CSV not found or expired. Please re-upload the CSV.",
+            )
+        train_path = None
+        if req.train_upload_id:
+            train_rec = upload_store.get(req.train_upload_id, expected_kind="csv")
+            if train_rec is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Staged reference training CSV not found or expired. Please re-upload it.",
+                )
+            train_path = train_rec.file_path
+
+        return await run_in_threadpool(
+            validate_byom_compatibility,
+            model_rec.artifact,
+            eval_rec.file_path,
+            target_col=req.target_col,
+            positive_label=req.positive_label,
+            feature_mapping=req.feature_mapping,
+            ordered_features=req.ordered_features,
+            train_path=train_path,
+        )
+
+    @app.delete("/api/uploads/{upload_id}")
+    def delete_upload(upload_id: str) -> dict[str, bool]:
+        _require_uploads_allowed()
+        deleted = upload_store.delete(upload_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"Upload {upload_id!r} not found.")
+        return {"deleted": True}
+
+    @app.post("/api/runs/custom/async", status_code=202)
+    async def create_custom_train_run_async(req: CustomTrainRunRequest) -> dict[str, Any]:
+        """Workflow A: Split uploaded CSV leak-free, train classifier, and run M1–M8."""
+        _require_uploads_allowed()
+        if req.task_type != TaskType.BINARY_CLASSIFICATION:
+            raise HTTPException(
+                status_code=400,
+                detail="NEUROVEIL v1 strictly supports binary_classification only.",
+            )
+        csv_rec = upload_store.get(req.upload_id, expected_kind="csv")
+        if csv_rec is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Staged CSV upload not found or expired. Please re-upload your CSV.",
+            )
+
+        run_id = str(uuid.uuid4())[:8]
+        store.set_job(
+            run_id,
+            status="queued",
+            stage="Queued custom dataset training & diagnostic run...",
+            progress_pct=10,
+        )
+
+        def _worker() -> None:
+            with cpu_semaphore:
+                store.set_job(
+                    run_id,
+                    status="running",
+                    stage="Validating custom CSV, training leak-free pipeline & running M1–M7 + Root-Cause Engine...",
+                    progress_pct=45,
+                )
+                try:
+                    ds = load_custom_binary_dataset(
+                        csv_rec.file_path,
+                        target_col=req.target_col,
+                        display_name=csv_rec.display_filename,
+                        dataset_id=f"custom:{csv_rec.upload_id}",
+                        positive_label=req.positive_label,
+                        drop_columns=req.drop_columns,
+                        sensitive_features=req.sensitive_features,
+                        test_size=req.test_size,
+                        random_state=req.random_state,
+                    )
+                    adapter = DemoTrainer.train(
+                        dataset=ds,
+                        model_type=req.model_type,
+                        random_state=req.random_state,
+                        max_categories=50,
+                    )
+                    cfg = RunConfig(
+                        dataset_id=ds.metadata.dataset_id,
+                        model_type=req.model_type,
+                        workflow="custom_train",
+                        task_type=req.task_type,
+                        test_size=req.test_size,
+                        random_state=req.random_state,
+                        decision_threshold=req.decision_threshold,
+                        sensitive_features=req.sensitive_features or None,
+                        drop_columns=req.drop_columns,
+                        shap_max_background=req.shap_max_background,
+                        shap_max_eval_rows=req.shap_max_eval_rows,
+                        lime_num_samples=req.lime_num_samples,
+                        lime_n_seeds=req.lime_n_seeds,
+                        n_bootstrap=req.n_bootstrap,
+                        min_subgroup_size=req.min_subgroup_size,
+                    )
+                    artifacts = run_autopsy_with_artifacts(
+                        config=cfg, dataset=ds, adapter=adapter, run_id=run_id
+                    )
+                    store.put_artifacts(run_id, artifacts)
+                except Exception as exc:  # noqa: BLE001
+                    store.set_job(
+                        run_id,
+                        status="failed",
+                        stage="Custom diagnostic run failed.",
+                        progress_pct=100,
+                        error=str(exc),
+                    )
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"run_id": run_id, "status": "queued"}
+
+    @app.post("/api/runs/byom/async", status_code=202)
+    async def create_byom_run_async(req: ByomRunRequest) -> dict[str, Any]:
+        """Workflow B: Validate uploaded model + labelled eval CSV and run M1–M8."""
+        _require_uploads_allowed()
+        if req.task_type != TaskType.BINARY_CLASSIFICATION:
+            raise HTTPException(
+                status_code=400,
+                detail="NEUROVEIL v1 strictly supports binary_classification only.",
+            )
+        model_rec = upload_store.get(req.model_upload_id, expected_kind="model")
+        if model_rec is None or not isinstance(model_rec.artifact, LoadedModelArtifact):
+            raise HTTPException(
+                status_code=404,
+                detail="Staged model upload not found or expired. Please re-upload your model.",
+            )
+        eval_rec = upload_store.get(req.eval_upload_id, expected_kind="csv")
+        if eval_rec is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Staged evaluation CSV not found or expired. Please re-upload your CSV.",
+            )
+        train_path = None
+        if req.train_upload_id:
+            train_rec = upload_store.get(req.train_upload_id, expected_kind="csv")
+            if train_rec is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Staged reference training CSV not found or expired. Please re-upload it.",
+                )
+            train_path = train_rec.file_path
+
+        # Pre-flight compatibility check synchronously (fast 5-row dry-run)
+        compat = await run_in_threadpool(
+            validate_byom_compatibility,
+            model_rec.artifact,
+            eval_rec.file_path,
+            target_col=req.target_col,
+            positive_label=req.positive_label,
+            feature_mapping=req.feature_mapping,
+            ordered_features=req.ordered_features,
+            train_path=train_path,
+        )
+        if not compat.compatible:
+            raise HTTPException(status_code=400, detail=" ".join(compat.errors))
+
+        run_id = str(uuid.uuid4())[:8]
+        store.set_job(
+            run_id,
+            status="queued",
+            stage="Queued BYOM diagnostic run...",
+            progress_pct=10,
+        )
+
+        model_art = model_rec.artifact
+        model_display = Path(model_rec.display_filename).stem
+        eval_display = eval_rec.display_filename
+        eval_path = eval_rec.file_path
+
+        def _worker() -> None:
+            with cpu_semaphore:
+                store.set_job(
+                    run_id,
+                    status="running",
+                    stage="Running M1–M7 diagnostics & Root-Cause Engine on uploaded model...",
+                    progress_pct=45,
+                )
+                try:
+                    reverse_rename = {
+                        csv_col: model_feat for model_feat, csv_col in compat.auto_mapped_features.items()
+                    }
+                    ds = load_byom_evaluation_dataset(
+                        eval_path,
+                        train_path=train_path,
+                        target_col=req.target_col,
+                        feature_columns=compat.resolved_feature_order,
+                        feature_rename_map=reverse_rename,
+                        display_name=eval_display,
+                        dataset_id=f"byom:{eval_rec.upload_id}",
+                        positive_label=req.positive_label,
+                        sensitive_features=req.sensitive_features,
+                    )
+                    source_tag = (
+                        f"byom_{model_art.format}" if model_art.format != "pkl" else "byom_pickle"
+                    )
+                    adapter = ModelAdapter(
+                        estimator=model_art.estimator,
+                        feature_names=compat.resolved_feature_order,
+                        model_name=model_display,
+                        positive_class_label=compat.positive_class_label,
+                        source=source_tag,  # type: ignore[arg-type]
+                        model_sha256=model_art.sha256,
+                        saved_sklearn_version=model_art.saved_sklearn_version,
+                        security_warnings=compat.warnings,
+                    )
+                    cfg = RunConfig(
+                        dataset_id=ds.metadata.dataset_id,
+                        model_type=source_tag,
+                        workflow="byom",
+                        task_type=req.task_type,
+                        random_state=req.random_state,
+                        decision_threshold=req.decision_threshold,
+                        sensitive_features=req.sensitive_features or None,
+                        shap_max_background=req.shap_max_background,
+                        shap_max_eval_rows=req.shap_max_eval_rows,
+                        lime_num_samples=req.lime_num_samples,
+                        lime_n_seeds=req.lime_n_seeds,
+                        n_bootstrap=req.n_bootstrap,
+                        min_subgroup_size=req.min_subgroup_size,
+                    )
+                    artifacts = run_autopsy_with_artifacts(
+                        config=cfg, dataset=ds, adapter=adapter, run_id=run_id
+                    )
+                    store.put_artifacts(run_id, artifacts)
+                except Exception as exc:  # noqa: BLE001
+                    store.set_job(
+                        run_id,
+                        status="failed",
+                        stage="BYOM diagnostic run failed.",
+                        progress_pct=100,
+                        error=str(exc),
+                    )
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"run_id": run_id, "status": "queued"}
 
     return app
 

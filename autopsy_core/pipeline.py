@@ -16,14 +16,16 @@ from dataclasses import dataclass
 from typing import Any
 
 import fairlearn
+import joblib
 import numpy as np
 import pandas as pd
 import scipy
 import shap
 import sklearn
+import skops
 
 import autopsy_core
-from autopsy_core.adapters import DemoTrainer, ModelAdapter
+from autopsy_core.adapters import DemoTrainer, ModelAdapter, build_diagnostic_capabilities
 from autopsy_core.cache import PredictionCache
 from autopsy_core.datasets import LoadedDataset, load_builtin_dataset
 from autopsy_core.exceptions import UnsupportedTaskError
@@ -175,6 +177,14 @@ def run_autopsy_with_artifacts(
         m1.findings + m2.findings + m3.findings + m4.findings + m6.findings + m7.findings
     )
     sections_dict: dict[str, Any] = {
+        "capabilities": [
+            c.model_dump()
+            for c in build_diagnostic_capabilities(
+                has_train_split=dataset.metadata.has_train_split,
+                has_labels=dataset.metadata.has_labels,
+                supports_predict_proba=adapter.supports_predict_proba,
+            )
+        ],
         "prediction_summary": {
             "n_train": len(cache.y_train_true),
             "n_test": len(cache.y_test_true),
@@ -217,6 +227,8 @@ def run_autopsy_with_artifacts(
             "pandas": pd.__version__,
             "scipy": scipy.__version__,
             "scikit-learn": sklearn.__version__,
+            "skops": skops.__version__,
+            "joblib": joblib.__version__,
             "shap": shap.__version__,
             "fairlearn": fairlearn.__version__,
         },

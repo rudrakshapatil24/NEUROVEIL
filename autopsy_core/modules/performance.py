@@ -373,6 +373,7 @@ def analyze_performance(
     random_state: int = 42,
 ) -> PerformanceResult:
     """Run M3 Performance Analysis strictly from PredictionCache."""
+    has_train = bool(cache.has_train_split and len(cache.y_train_true) > 0)
     train_metrics = compute_binary_metrics(
         cache.y_train_true, cache.y_train_pred, cache.y_train_proba
     )
@@ -387,13 +388,20 @@ def analyze_performance(
         n_bootstrap=n_bootstrap,
         random_state=random_state,
     )
-    train_reps, train_boot_note = _fast_bootstrap_replicates(
-        cache.y_train_true,
-        cache.y_train_pred,
-        cache.y_train_proba,
-        n_bootstrap=n_bootstrap,
-        random_state=random_state + 1,
-    )
+    if has_train:
+        train_reps, train_boot_note = _fast_bootstrap_replicates(
+            cache.y_train_true,
+            cache.y_train_pred,
+            cache.y_train_proba,
+            n_bootstrap=n_bootstrap,
+            random_state=random_state + 1,
+        )
+    else:
+        train_reps = {}
+        train_boot_note = (
+            "Unavailable (evaluation-only BYOM run): no reference training CSV supplied; "
+            "train metrics and generalization gaps are not fabricated."
+        )
 
     tracked_metrics = [
         "accuracy",

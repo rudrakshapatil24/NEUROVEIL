@@ -60,6 +60,9 @@ export interface DatasetMetadata {
   sensitive_features: string[];
   train_sha256: string;
   test_sha256: string;
+  source?: "builtin" | "custom_csv" | "byom_eval";
+  has_train_split?: boolean;
+  has_labels?: boolean;
   caveats: string[];
 }
 
@@ -74,6 +77,11 @@ export interface ModelMetadata {
   hyperparameters: Record<string, unknown>;
   training_time_sec: number | null;
   sklearn_version: string;
+  source?: "demo_trainer" | "byom_skops" | "byom_joblib" | "byom_pickle";
+  model_sha256?: string | null;
+  saved_sklearn_version?: string | null;
+  positive_class_label?: string | null;
+  security_warnings?: string[];
 }
 
 export interface RunConfig {
@@ -168,4 +176,113 @@ export interface BenchSummary {
   root_cause_top1_accuracy: number | null;
   root_cause_top3_accuracy: number | null;
   trials: Array<Record<string, unknown>>;
+}
+
+export interface ColumnProfile {
+  name: string;
+  inferred_kind: "numeric" | "categorical" | "boolean" | "constant";
+  dtype: string;
+  n_missing: number;
+  missing_rate: number;
+  n_unique: number;
+  sample_values: string[];
+  is_binary_candidate: boolean;
+  binary_values: string[];
+  warnings: string[];
+}
+
+export interface UploadedDatasetProfile {
+  upload_id: string;
+  filename: string;
+  role: "dataset" | "eval" | "train";
+  sha256: string;
+  file_size_bytes: number;
+  n_rows: number;
+  n_cols: number;
+  n_missing_cells: number;
+  n_duplicate_rows: number;
+  columns: ColumnProfile[];
+  preview_rows: Array<Record<string, unknown>>;
+  candidate_binary_targets: string[];
+  warnings: string[];
+  expires_at_utc: string;
+}
+
+export interface UploadedModelProfile {
+  model_upload_id: string;
+  filename: string;
+  format: "skops" | "joblib" | "pkl";
+  sha256: string;
+  file_size_bytes: number;
+  security_status: "verified_skops_allowlist" | "unsafe_pickle_opt_in";
+  trusted_types_checked: string[];
+  warnings: string[];
+  model_metadata: ModelMetadata;
+  expected_features: string[] | null;
+  n_features_expected: number | null;
+  classes: string[];
+  sklearn_version_match: boolean;
+  expires_at_utc: string;
+}
+
+export interface DiagnosticCapabilityItem {
+  module: string;
+  name: string;
+  status: "available" | "approximate" | "unavailable";
+  requires_labels: boolean;
+  requires_train_split: boolean;
+  reason: string | null;
+}
+
+export interface CompatibilityCheckRequest {
+  model_upload_id: string;
+  eval_upload_id: string;
+  train_upload_id?: string | null;
+  target_col: string;
+  positive_label?: string | null;
+  feature_mapping?: Record<string, string>;
+  ordered_features?: string[] | null;
+  sensitive_features?: string[];
+}
+
+export interface CompatibilityCheckResult {
+  compatible: boolean;
+  errors: string[];
+  warnings: string[];
+  resolved_feature_order: string[];
+  auto_mapped_features: Record<string, string>;
+  supports_predict_proba: boolean;
+  positive_class_label: string | null;
+  has_train_split: boolean;
+  has_labels: boolean;
+  capabilities: DiagnosticCapabilityItem[];
+}
+
+export interface CustomTrainRunRequest {
+  upload_id: string;
+  target_col: string;
+  positive_label?: string | null;
+  drop_columns?: string[];
+  sensitive_features?: string[];
+  model_type: string;
+  test_size?: number;
+  random_state?: number;
+  decision_threshold?: number;
+  n_bootstrap?: number;
+  shap_max_eval_rows?: number;
+}
+
+export interface ByomRunRequest {
+  model_upload_id: string;
+  eval_upload_id: string;
+  train_upload_id?: string | null;
+  target_col: string;
+  positive_label?: string | null;
+  feature_mapping?: Record<string, string>;
+  ordered_features?: string[] | null;
+  sensitive_features?: string[];
+  random_state?: number;
+  decision_threshold?: number;
+  n_bootstrap?: number;
+  shap_max_eval_rows?: number;
 }

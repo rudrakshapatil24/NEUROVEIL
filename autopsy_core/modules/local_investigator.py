@@ -360,27 +360,39 @@ def _compute_trust_indicator(
             "disclaimer": TRUST_INDICATOR_DISCLAIMER,
         }
 
+    ood_available = bool(ood_info.get("available", True))
     feat_ag = float(agreement["feature_agreement"])
     sign_ag = float(agreement["sign_agreement"])
     stab = float(stability["stability_score"])
-    ood_pct = float(ood_info["ood_percentile"])
+    ood_pct = float(ood_info["ood_percentile"]) if ood_available and ood_info.get("ood_percentile") is not None else None
     has_corr = bool(correlated_top_features)
 
     agreement_component = 0.5 * feat_ag + 0.5 * sign_ag
-    # 1.0 when ood_pct <= 80, ramps smoothly down to 0.0 at ood_pct == 100
-    in_dist_component = float(np.clip(1.0 - max(0.0, (ood_pct - 80.0) / 20.0), 0.0, 1.0))
     collinearity_penalty = 0.12 if has_corr else 0.0
 
-    score = float(
-        np.clip(
-            0.40 * agreement_component
-            + 0.35 * stab
-            + 0.25 * in_dist_component
-            - collinearity_penalty,
-            0.0,
-            1.0,
+    if ood_available and ood_pct is not None:
+        # 1.0 when ood_pct <= 80, ramps smoothly down to 0.0 at ood_pct == 100
+        in_dist_component = float(np.clip(1.0 - max(0.0, (ood_pct - 80.0) / 20.0), 0.0, 1.0))
+        score = float(
+            np.clip(
+                0.40 * agreement_component
+                + 0.35 * stab
+                + 0.25 * in_dist_component
+                - collinearity_penalty,
+                0.0,
+                1.0,
+            )
         )
-    )
+    else:
+        # Honest evaluation-only mode: do NOT fabricate training-distribution OOD.
+        # Compute consistency from agreement + LIME stability only, and cap trust at MEDIUM.
+        score = float(
+            np.clip(
+                0.53 * agreement_component + 0.47 * stab - collinearity_penalty,
+                0.0,
+                1.0,
+            )
+        )
 
     if feat_ag < 0.4 or sign_ag < 0.4:
         reasons.append(
@@ -404,7 +416,12 @@ def _compute_trust_indicator(
             f"(stability {stab:.0%})."
         )
 
-    if ood_pct >= 95.0:
+    if not ood_available or ood_pct is None:
+        reasons.append(
+            "Training-distribution OOD distance is unavailable because no reference training CSV "
+            "was supplied; Trust Indicator is capped at MEDIUM to avoid overstating confidence."
+        )
+    elif ood_pct >= 95.0:
         reasons.append(
             f"This row lies far from the training distribution (k-NN OOD distance at {ood_pct:.1f}th percentile)."
         )
@@ -418,9 +435,17 @@ def _compute_trust_indicator(
             f"Top attributed feature(s) {correlated_top_features} belong to a strongly correlated cluster (|r| >= 0.80); attribution may be split."
         )
 
-    if ood_pct >= 95.0 or score < 0.45:
+    if (ood_pct is not None and ood_pct >= 95.0) or score < 0.45:
         level = TrustLevel.LOW
-    elif score >= 0.72 and feat_ag >= 0.6 and stab >= 0.7 and ood_pct < 90.0 and not has_corr:
+    elif (
+        ood_available
+        and ood_pct is not None
+        and score >= 0.72
+        and feat_ag >= 0.6
+        and stab >= 0.7
+        and ood_pct < 90.0
+        and not has_corr
+    ):
         level = TrustLevel.HIGH
     else:
         level = TrustLevel.MEDIUM
@@ -431,6 +456,7 @@ def _compute_trust_indicator(
         "agreement": agreement,
         "lime_stability": stability,
         "ood": ood_info,
+        "training_ood_available": ood_available,
         "correlated_top_features": correlated_top_features,
         "has_correlated_top_feature": has_corr,
         "reasons": reasons,
@@ -502,14 +528,17 @@ def explain_row(
         shap_contributions.sort(key=lambda c: (-c["abs_shap"], c["feature"]))
 
     # 2. LIME explanation + multi-seed stability
-    lime_bg_cap = min(len(dataset.X_train), 1000)
+    has_train = bool(dataset.metadata.has_train_split and len(dataset.X_train) > 0)
+    bg_df = dataset.X_train if has_train else dataset.X_test
+    bg_y = dataset.y_train.to_numpy(dtype=int) if has_train else dataset.y_test.to_numpy(dtype=int)
+    lime_bg_cap = min(len(bg_df), 1000)
     bg_idx = _deterministic_sample_indices(
-        len(dataset.X_train),
+        len(bg_df),
         lime_bg_cap,
         random_state=random_state,
-        stratify=dataset.y_train.to_numpy(dtype=int),
+        stratify=bg_y,
     )
-    X_bg = dataset.X_train.iloc[bg_idx].reset_index(drop=True)
+    X_bg = bg_df.iloc[bg_idx].reset_index(drop=True)
 
     lime_available = False
     lime_timed_out = False
@@ -591,16 +620,31 @@ def explain_row(
     primary_lime = seed_weight_dicts[0] if seed_weight_dicts else {}
     agreement = compute_agreement_metrics(shap_weights, primary_lime, top_k=top_k)
     stability = compute_lime_stability(seed_weight_dicts, top_k=top_k)
-    ood_info = compute_knn_ood_percentile(
-        X_train=dataset.X_train,
-        X_row=X_row,
-        numeric_features=dataset.metadata.numeric_features,
-        categorical_features=dataset.metadata.categorical_features,
-        random_state=random_state,
-    )
+    if has_train:
+        ood_info = compute_knn_ood_percentile(
+            X_train=dataset.X_train,
+            X_row=X_row,
+            numeric_features=dataset.metadata.numeric_features,
+            categorical_features=dataset.metadata.categorical_features,
+            random_state=random_state,
+        )
+        ood_info["available"] = True
+    else:
+        ood_info = {
+            "available": False,
+            "ood_percentile": None,
+            "row_knn_distance": None,
+            "train_median_distance": None,
+            "k": None,
+            "reason": (
+                "No reference training CSV supplied; training-distribution OOD distance "
+                "cannot be measured and is not fabricated."
+            ),
+        }
 
+    corr_source_df = dataset.X_train if has_train else dataset.X_test
     corr_info = correlation_clusters or compute_correlation_clusters(
-        dataset.X_train, dataset.metadata.numeric_features
+        corr_source_df, dataset.metadata.numeric_features
     )
     feat_to_cluster = corr_info.get("feature_to_cluster", {})
     top_k_feats = (

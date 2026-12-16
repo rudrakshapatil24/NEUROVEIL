@@ -119,5 +119,48 @@ describe("NEUROVEIL Frontend Components & Theme System", () => {
     fireEvent.click(toggle);
     expect(document.documentElement.getAttribute("data-theme")).toBe(initialTheme);
     expect(window.localStorage.getItem("model-autopsy-theme")).toBe(initialTheme);
+
+    // Phase 6 workflow mode switcher renders Built-in, Custom CSV, and BYOM tabs
+    expect(screen.getByRole("button", { name: /Built-in Benchmark/i })).toBeInTheDocument();
+    const customTab = screen.getByRole("button", { name: /Custom CSV/i });
+    const byomTab = screen.getByRole("button", { name: /Bring Your Own Model/i });
+    fireEvent.click(customTab);
+    expect(screen.getByText(/Upload Custom Tabular CSV/i)).toBeInTheDocument();
+    fireEvent.click(byomTab);
+    expect(screen.getByText(/Upload Trained Binary Model/i)).toBeInTheDocument();
+  });
+
+  it("disables Custom CSV and BYOM uploads cleanly when DEMO_MODE is active", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/health")) {
+          return new Response(
+            JSON.stringify({
+              status: "ok",
+              version: "0.1.0",
+              demo_mode: true,
+              supported_tasks: ["binary_classification"],
+              python_version: "3.13.3",
+              sklearn_version: "1.10.0",
+            })
+          );
+        }
+        return new Response("[]");
+      })
+    );
+
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Bring Your Own Model/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Bring Your Own Model/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Disabled in DEMO_MODE/i)).toBeInTheDocument();
+    });
   });
 });

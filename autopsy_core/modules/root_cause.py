@@ -386,6 +386,10 @@ def _candidate_data_scarcity(
     sample_size = len(dataset.X_test)
 
     # Check sensitive attributes for severe train under-representation relative to test
+    # ONLY when a reference training split exists (never fabricate under-representation on eval-only runs)
+    if not dataset.metadata.has_train_split or len(dataset.X_train) == 0:
+        return None
+
     raw_attrs = fairness_sec.get("attributes", {})
     attr_items = raw_attrs.items() if isinstance(raw_attrs, dict) else [(a.get("attribute"), a) for a in raw_attrs]
     for attr, _attr_block in attr_items:

@@ -55,6 +55,7 @@ class DemoTrainer:
         categorical_features: list[str],
         scale_numeric: bool = True,
         dense_output: bool = False,
+        max_categories: int | None = None,
     ) -> ColumnTransformer:
         """Create a ColumnTransformer fit strictly on training data."""
         transformers: list[tuple[str, Any, list[str]]] = []
@@ -66,15 +67,15 @@ class DemoTrainer:
             transformers.append(("num", Pipeline(num_steps), numeric_features))
 
         if categorical_features:
+            ohe_kwargs: dict[str, Any] = {
+                "handle_unknown": "ignore",
+                "sparse_output": not dense_output,
+            }
+            if max_categories is not None:
+                ohe_kwargs["max_categories"] = max_categories
             cat_steps: list[tuple[str, Any]] = [
                 ("imputer", SimpleImputer(strategy="most_frequent")),
-                (
-                    "encoder",
-                    OneHotEncoder(
-                        handle_unknown="ignore",
-                        sparse_output=not dense_output,
-                    ),
-                ),
+                ("encoder", OneHotEncoder(**ohe_kwargs)),
             ]
             transformers.append(("cat", Pipeline(cat_steps), categorical_features))
 
@@ -86,6 +87,7 @@ class DemoTrainer:
         dataset: LoadedDataset,
         model_type: str = "random_forest",
         random_state: int = 42,
+        max_categories: int | None = None,
     ) -> ModelAdapter:
         """Train a model on dataset.X_train/y_train and return a wrapped ModelAdapter."""
         if model_type not in DEMO_MODELS:
@@ -102,6 +104,7 @@ class DemoTrainer:
             categorical_features=meta.categorical_features,
             scale_numeric=scale_needed,
             dense_output=dense_needed,
+            max_categories=max_categories,
         )
 
         if model_type == "logistic_regression":

@@ -13,9 +13,25 @@ from autopsy_core.schemas.contracts import (
     TrustLevel,
     ViewMode,
 )
+from autopsy_core.schemas.uploads import (
+    ByomRunRequest,
+    ColumnProfile,
+    CompatibilityCheckRequest,
+    CompatibilityCheckResult,
+    CustomTrainRunRequest,
+    DiagnosticCapabilityItem,
+    UploadedDatasetProfile,
+    UploadedModelProfile,
+)
 
 __all__ = [
+    "ByomRunRequest",
+    "ColumnProfile",
+    "CompatibilityCheckRequest",
+    "CompatibilityCheckResult",
+    "CustomTrainRunRequest",
     "DatasetMetadata",
+    "DiagnosticCapabilityItem",
     "Finding",
     "ModelFamily",
     "ModelMetadata",
@@ -25,5 +41,7 @@ __all__ = [
     "Severity",
     "TaskType",
     "TrustLevel",
+    "UploadedDatasetProfile",
+    "UploadedModelProfile",
     "ViewMode",
 ]

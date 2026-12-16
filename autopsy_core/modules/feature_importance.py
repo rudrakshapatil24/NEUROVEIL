@@ -524,14 +524,17 @@ def compute_shap_for_rows(
     evaluations are deterministically cached and safely capped.
     """
     eval_indices = np.asarray(eval_indices, dtype=int)
-    bg_cap = max(10, min(max_background, len(dataset.X_train)))
+    has_train = bool(dataset.metadata.has_train_split and len(dataset.X_train) > 0)
+    bg_df = dataset.X_train if has_train else dataset.X_test
+    bg_y = dataset.y_train.to_numpy(dtype=int) if has_train else dataset.y_test.to_numpy(dtype=int)
+    bg_cap = max(10, min(max_background, len(bg_df)))
     bg_idx = _deterministic_sample_indices(
-        len(dataset.X_train),
+        len(bg_df),
         bg_cap,
         random_state=random_state,
-        stratify=dataset.y_train.to_numpy(dtype=int),
+        stratify=bg_y,
     )
-    X_bg = dataset.X_train.iloc[bg_idx].reset_index(drop=True)
+    X_bg = bg_df.iloc[bg_idx].reset_index(drop=True)
     X_eval = dataset.X_test.iloc[eval_indices].reset_index(drop=True)
     X_probe = X_bg.iloc[: min(16, len(X_bg))]
 
@@ -984,12 +987,15 @@ def analyze_feature_importance(
         random_state=random_state,
     )
 
-    # 4. Correlation clusters & warnings
+    # 4. Correlation clusters & warnings (use X_train if present, else eval split approximation)
+    has_train = bool(dataset.metadata.has_train_split and len(dataset.X_train) > 0)
+    corr_source_df = dataset.X_train if has_train else dataset.X_test
     corr_info = compute_correlation_clusters(
-        X_train=dataset.X_train,
+        X_train=corr_source_df,
         numeric_features=dataset.metadata.numeric_features,
         threshold=corr_threshold,
     )
+    corr_info["source"] = "train_split" if has_train else "eval_split_approximation"
 
     # Emit diagnostic Findings
     top5 = ranked_features[:5]
@@ -1018,7 +1024,7 @@ def analyze_feature_importance(
                         "top5_correlated_features": top5_correlated,
                         "max_abs_r": corr_info["high_correlation_pairs"][0]["abs_r"],
                     },
-                    sample_size=len(dataset.X_train),
+                    sample_size=len(corr_source_df),
                     confidence=0.9,
                     suggested_actions=[
                         "Interpret correlated features as a group rather than attributing impact to a single column.",
@@ -1045,7 +1051,7 @@ def analyze_feature_importance(
                         "corr_threshold": corr_threshold,
                         "n_clusters": len(corr_info["clusters"]),
                     },
-                    sample_size=len(dataset.X_train),
+                    sample_size=len(corr_source_df),
                     confidence=0.85,
                     suggested_actions=[
                         "Monitor collinear features if you retrain or simplify the feature set."

@@ -10,7 +10,7 @@ import hashlib
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -182,6 +182,8 @@ def validate_binary_dataset(
     positive_label: Any | None = None,
     sensitive_features: list[str] | None = None,
     caveats: list[str] | None = None,
+    source: Literal["builtin", "custom_csv", "byom_eval"] = "builtin",
+    has_train_split: bool = True,
 ) -> LoadedDataset:
     """Validate train/test DataFrames and construct a standardized LoadedDataset."""
     if df_train.empty or df_test.empty:
@@ -246,6 +248,9 @@ def validate_binary_dataset(
         sensitive_features=sens,
         train_sha256=dataframe_sha256(pd.concat([X_train, y_train_bin.rename(target_col)], axis=1)),
         test_sha256=dataframe_sha256(pd.concat([X_test, y_test_bin.rename(target_col)], axis=1)),
+        source=source,
+        has_train_split=has_train_split,
+        has_labels=True,
         caveats=list(caveats or []),
     )
 

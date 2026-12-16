@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -107,7 +107,7 @@ class DatasetMetadata(BaseModel):
     dataset_id: str
     display_name: str
     task_type: TaskType = TaskType.BINARY_CLASSIFICATION
-    n_train: int = Field(..., gt=0)
+    n_train: int = Field(..., ge=0)
     n_test: int = Field(..., gt=0)
     n_features: int = Field(..., gt=0)
     feature_names: list[str]
@@ -121,6 +121,9 @@ class DatasetMetadata(BaseModel):
     sensitive_features: list[str] = Field(default_factory=list)
     train_sha256: str
     test_sha256: str
+    source: Literal["builtin", "custom_csv", "byom_eval"] = "builtin"
+    has_train_split: bool = True
+    has_labels: bool = True
     caveats: list[str] = Field(
         default_factory=list,
         description="Known dataset limitations (e.g., Ding et al. 2021 caveats for UCI Adult).",
@@ -140,6 +143,11 @@ class ModelMetadata(BaseModel):
     hyperparameters: dict[str, Any] = Field(default_factory=dict)
     training_time_sec: float | None = None
     sklearn_version: str
+    source: Literal["demo_trainer", "byom_skops", "byom_joblib", "byom_pickle"] = "demo_trainer"
+    model_sha256: str | None = None
+    saved_sklearn_version: str | None = None
+    positive_class_label: str | None = None
+    security_warnings: list[str] = Field(default_factory=list)
 
 
 class RunConfig(BaseModel):
@@ -150,11 +158,13 @@ class RunConfig(BaseModel):
 
     dataset_id: str = "breast_cancer"
     model_type: str = "random_forest"
+    workflow: Literal["builtin", "custom_train", "byom"] = "builtin"
     task_type: TaskType = TaskType.BINARY_CLASSIFICATION
     test_size: float = Field(default=0.25, gt=0.05, lt=0.5)
     random_state: int = 42
     decision_threshold: float = Field(default=0.5, gt=0.0, lt=1.0)
     sensitive_features: list[str] | None = None
+    drop_columns: list[str] = Field(default_factory=list)
 
     # Performance safeguards for XAI computations (Refinement #2)
     shap_max_background: int = Field(default=100, ge=20, le=500)
