@@ -20,7 +20,7 @@
 
 NEUROVEIL is a local-first machine-learning diagnostic and investigation platform built to answer **why** a tabular binary classification model succeeds, fails, drifts, or behaves inequitably—not just report a headline accuracy score.
 
-Most ML tooling fragments diagnostics across separate scripts and libraries (metrics in one place, SHAP/LIME in another, Fairlearn in a third, ad-hoc drift scripts in a fourth). NEUROVEIL unifies **eight modular diagnostic engines (M1–M8)** behind a single `ModelAdapter` interface, a FastAPI backend, an interactive React + Plotly workspace (Light and Dark themes), and offline self-contained HTML/JSON case reports—running completely locally on a standard Windows CPU laptop with zero cloud dependencies, Docker, or external databases.
+Most ML tooling fragments diagnostics across separate scripts and libraries (metrics in one place, SHAP/LIME in another, Fairlearn in a third, ad-hoc drift scripts in a fourth). NEUROVEIL unifies **eight modular diagnostic engines (M1–M8)** behind a single `ModelAdapter` interface, a FastAPI backend, an interactive React + Plotly workspace (Light and Dark themes), and offline self-contained HTML/JSON case reports—running locally on a standard Windows CPU laptop with no central cloud backend, Docker, or external databases (only optional first-time OpenML dataset downloads for `adult_income` and `taiwan_credit`, cached locally thereafter).
 
 ### Version 1 Scope
 - **Task Type:** Tabular **binary classification** strictly (`TaskType.BINARY_CLASSIFICATION`). Multiclass classification and regression are explicitly rejected with `UnsupportedTaskError` (schema-ready for v2).
@@ -86,6 +86,8 @@ cd ..
 This starts FastAPI on `http://127.0.0.1:8000` and the React/Vite UI on `http://localhost:5173`.
 
 > **Demo / Read-Only Mode & Configuration:** Set `$env:DEMO_MODE="true"` before launching to disable all custom CSV and BYOM file-upload endpoints (`HTTP 403`) while keeping built-in benchmarks and Autopsy Bench active. See [`.env.example`](.env.example) for all supported runtime security and storage environment variables (`ALLOW_UNSAFE_PICKLE=false`, `NEUROVEIL_DATA_DIR`, `NEUROVEIL_CORS_ORIGINS`, `NEUROVEIL_ENABLE_DOCS=false`, rate-limit/concurrency controls, and trusted-proxy settings).
+>
+> **Network Access & Local API Trust Boundary:** NEUROVEIL includes zero telemetry and never uploads user datasets or models. The only optional outbound network call in local mode is first-time acquisition of the built-in `adult_income` and `taiwan_credit` datasets from OpenML via scikit-learn (cached locally thereafter; `breast_cancer` and `synthetic_clean` require no network access). The local FastAPI backend is designed for single-user `localhost` (`127.0.0.1`) operation, does not provide user authentication, and should not be exposed directly to the public internet; any remote deployment requires an appropriately secured authentication layer and deployment architecture.
 
 ### Static Showcase Mode (Zero-Backend Public Frontend)
 - **Live Public Showcase:** **[https://neuroveil-lab.pages.dev/](https://neuroveil-lab.pages.dev/)** *(hosted on Cloudflare Pages Free — precomputed `v1.0.1` diagnostic samples, no central backend)*

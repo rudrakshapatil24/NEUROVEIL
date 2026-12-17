@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider } from "../context/ThemeContext";
 import { App } from "../App";
+import { OwnershipModal } from "../components/OwnershipModal";
 import {
   STATIC_SHOWCASE_NOTICE,
   clearShowcaseCache,
@@ -163,8 +164,9 @@ describe("NEUROVEIL Static Showcase Mode", () => {
     expect(parseStaticDemoFlag("1")).toBe(false);
   });
 
-  it("renders subtle ownership footer and accessible Ownership & Licensing modal", async () => {
+  it("renders subtle ownership footer and accessible Ownership & Licensing modal with focus trap and scroll lock", async () => {
     mockStaticFetch();
+    document.body.style.overflow = "auto";
 
     render(
       <ThemeProvider>
@@ -180,24 +182,54 @@ describe("NEUROVEIL Static Showcase Mode", () => {
         /© 2026 Rudraksha Patil\. All rights reserved, subject to applicable third-party licences and historical release terms\./i
       )
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Free, open source \(MIT\)/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Historical releases through commit/i)
+    ).toBeInTheDocument();
 
     const triggerBtn = screen.getByRole("button", { name: /Ownership & Licensing/i });
     triggerBtn.focus();
     fireEvent.click(triggerBtn);
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("hidden");
     expect(dialog.textContent).toMatch(/Historical MIT Releases/i);
     expect(dialog.textContent).toMatch(/Third-Party Open-Source Acknowledgements/i);
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: /Close Ownership and Licensing/i })
-    );
 
-    // Escape key closes modal and restores focus to trigger button
+    const closeIconBtn = screen.getByRole("button", { name: /Close Ownership and Licensing/i });
+    const footerCloseBtn = screen.getByRole("button", { name: /^Close$/i });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Shift+Tab from first focusable wraps to last focusable inside modal
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(footerCloseBtn);
+
+    // Tab from last focusable wraps back to first focusable inside modal
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Focus escaping outside dialog is pulled back inside on Tab
+    triggerBtn.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Escape key closes modal, restores body overflow, and restores focus to trigger button
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
+    expect(document.body.style.overflow).toBe("auto");
     expect(document.activeElement).toBe(triggerBtn);
+    document.body.style.overflow = "";
+  });
+
+  it("restores previous body overflow when OwnershipModal unmounts while open", () => {
+    document.body.style.overflow = "scroll";
+    const { unmount } = render(<OwnershipModal open={true} onClose={() => {}} />);
+    expect(document.body.style.overflow).toBe("hidden");
+    unmount();
+    expect(document.body.style.overflow).toBe("scroll");
+    document.body.style.overflow = "";
   });
 
   it("handles sample manifest load failure gracefully with an error alert", async () => {

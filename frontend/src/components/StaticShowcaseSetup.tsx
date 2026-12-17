@@ -196,8 +196,11 @@ export function StaticShowcaseSetup({
                 Run Complete NEUROVEIL Locally (Windows Quickstart)
               </h2>
               <p className="text-xs text-muted">
-                Local-first Python/FastAPI + React stack. Free, open source (MIT), no API keys or
-                cloud backend required.
+                Local-first Python/FastAPI + React stack — no API keys or central cloud backend
+                required. Historical releases through commit{" "}
+                <code className="font-mono text-ink">f98f502</code> retain MIT permissions;
+                eligible original changes afterward are subject to future proprietary terms, and
+                third-party components and assets remain subject to their own licenses.
               </p>
             </div>
           </div>

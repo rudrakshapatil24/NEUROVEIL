@@ -75,11 +75,16 @@ When a user uploads a trained model + labelled evaluation CSV **without** an opt
 - Setting `DEMO_MODE=true` overrides `ALLOW_UNSAFE_PICKLE` and disables unsafe pickle as well as all custom CSV and model uploads (`HTTP 403`).
 - **Explicit Disclosure:** Enabling `ALLOW_UNSAFE_PICKLE=true` is **not** equivalent to an OS-level security sandbox. While NEUROVEIL runs a pre-check in an isolated subprocess with an enforceable `proc.kill()` timeout (`15s`) to protect FastAPI against hangs, **standard Windows Python execution is NOT an OS-level security sandbox** against malicious pickle payloads. `.joblib`/`.pkl` loading is strictly a **trusted-local-file workflow** for models you created yourself. Always prefer `.skops`.
 
+### Local-Only API Trust Boundary (No Built-In Authentication)
+- The local FastAPI backend (`backend/main.py`) is designed for **single-user `localhost` operation** (`127.0.0.1:8000`).
+- It does **not** provide user authentication or multi-tenant isolation.
+- Do **not** expose the FastAPI backend directly to the public internet. Any remote access requires an appropriately secured authentication layer and deployment architecture in front of the service.
+
 ---
 
 ## 6. Operational, Hardware & Storage Constraints
 - **Local-First In-Memory State:** Completed diagnostic runs (`_RunStore`, max `20`), Autopsy Bench jobs (`_BenchStore`, max `8`), and staged uploads (`UploadStore`, max `12`, **30-minute TTL**) are stored in memory / isolated OS temp directories and clear when the server restarts.
 - **Laptop CPU Resource Caps:** Uploaded CSVs are capped at **25 MB / 100,000 rows / 500 columns**; model files are capped at **50 MB** (`250 MB` uncompressed ZIP / `5,000` entries); custom CSV `OneHotEncoder` caps categories at `max_categories=50`; concurrent CPU-heavy jobs (sync/async runs, Autopsy Bench, and on-demand `explain-row`) are bounded globally by `BoundedExecutionController` (`backend/security.py`) with hard ceilings of **2 active** executions and **4 pending** background jobs (failing fast with `HTTP 429` for excess async submissions or `HTTP 503` + `Retry-After` when synchronous slots are busy), paired with an in-memory per-IP sliding-window rate limiter (`NEUROVEIL_RATE_LIMIT_PER_MIN=30`).
 - **Large-Dataset CPU Latency:** Full M1–M7 `RandomForest` runs on 30k–48k row datasets (e.g., UCI Adult Income) can take `30–90s` on a laptop CPU due to tree inference, TreeSHAP, and Fairlearn bootstrapping; all runs execute asynchronously off the event loop with live progress polling.
-- **First-Time Built-in Downloads:** `adult_income` and `taiwan_credit` download once from OpenML into `data/cache/` and run offline thereafter (`breast_cancer` and `synthetic_clean` are always 100% offline).
+- **Optional First-Time OpenML Dataset Downloads:** The built-in `adult_income` and `taiwan_credit` datasets can be fetched optionally from OpenML on first use through scikit-learn (`fetch_openml`) and cached locally under `data/cache/` (or `<NEUROVEIL_DATA_DIR>/cache`) for offline reuse thereafter. This is optional public benchmark dataset acquisition only—not telemetry and never uploads user datasets (`breast_cancer` and `synthetic_clean` require no network access).
 - **Upstream Dependency Warning:** Running `pytest` emits 1 upstream `StarletteDeprecationWarning` (`httpx` vs `httpx2`) originating inside FastAPI's `testclient.py` wrapper, not in NEUROVEIL code.
