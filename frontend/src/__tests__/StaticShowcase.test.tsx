@@ -163,6 +163,43 @@ describe("NEUROVEIL Static Showcase Mode", () => {
     expect(parseStaticDemoFlag("1")).toBe(false);
   });
 
+  it("renders subtle ownership footer and accessible Ownership & Licensing modal", async () => {
+    mockStaticFetch();
+
+    render(
+      <ThemeProvider>
+        <App staticDemo={true} />
+      </ThemeProvider>
+    );
+
+    expect(
+      await screen.findByText("An independent software project by Rudraksha Patil.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /© 2026 Rudraksha Patil\. All rights reserved, subject to applicable third-party licences and historical release terms\./i
+      )
+    ).toBeInTheDocument();
+
+    const triggerBtn = screen.getByRole("button", { name: /Ownership & Licensing/i });
+    triggerBtn.focus();
+    fireEvent.click(triggerBtn);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.textContent).toMatch(/Historical MIT Releases/i);
+    expect(dialog.textContent).toMatch(/Third-Party Open-Source Acknowledgements/i);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /Close Ownership and Licensing/i })
+    );
+
+    // Escape key closes modal and restores focus to trigger button
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(document.activeElement).toBe(triggerBtn);
+  });
+
   it("handles sample manifest load failure gracefully with an error alert", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("Not Found", { status: 404 })

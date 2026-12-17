@@ -35,6 +35,7 @@ import type {
   ViewMode,
 } from "./types/api";
 import { EmptyState } from "./components/Common";
+import { OwnershipModal } from "./components/OwnershipModal";
 import { StaticShowcaseBanner } from "./components/StaticShowcaseBanner";
 import { StaticShowcaseSetup } from "./components/StaticShowcaseSetup";
 import {
@@ -145,6 +146,7 @@ export function App({ staticDemo = IS_STATIC_DEMO }: { staticDemo?: boolean } = 
   const [benchError, setBenchError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inspectRowIdx, setInspectRowIdx] = useState<number | null>(null);
+  const [ownershipOpen, setOwnershipOpen] = useState(false);
 
   // Static Showcase Mode state (unused when staticDemo is false)
   const [showcaseManifest, setShowcaseManifest] = useState<ShowcaseManifest | null>(null);
@@ -744,6 +746,29 @@ export function App({ staticDemo = IS_STATIC_DEMO }: { staticDemo?: boolean } = 
         >
           {renderContent()}
         </main>
+
+        <footer className="px-4 sm:px-6 lg:px-10 py-4 border-t border-hairline/70 text-[11px] text-faint">
+          <div className="max-w-[1320px] mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="text-muted">
+                An independent software project by Rudraksha Patil.
+              </div>
+              <div>
+                © 2026 Rudraksha Patil. All rights reserved, subject to applicable third-party
+                licences and historical release terms.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOwnershipOpen(true)}
+              className="text-xs font-medium text-muted hover:text-ink underline underline-offset-2 transition shrink-0"
+            >
+              Ownership &amp; Licensing
+            </button>
+          </div>
+        </footer>
+
+        <OwnershipModal open={ownershipOpen} onClose={() => setOwnershipOpen(false)} />
       </div>
     </div>
   );

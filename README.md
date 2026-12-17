@@ -8,6 +8,12 @@
 
 *ML Model Intelligence & Diagnostics — Local-First, CPU-Oriented Binary Classification Diagnostic Platform*
 
+**An independent software project by Rudraksha Patil.**
+
+- **Live Static Showcase:** [https://neuroveil-lab.pages.dev/](https://neuroveil-lab.pages.dev/) *(precomputed `v1.0.1` interactive demo on Cloudflare Pages Free — no central backend)*
+- **Latest Stable Release:** [`v1.0.1`](https://github.com/rudrakshapatil24/NEUROVEIL/releases/tag/v1.0.1)
+- **Technology Stack:** Python 3.11+ · `autopsy_core` (scikit-learn, SciPy, SHAP, LIME, Fairlearn, skops, Pydantic) · FastAPI · React 18 · TypeScript · Vite · Tailwind CSS · Plotly.js
+
 ---
 
 ## What is NEUROVEIL?
@@ -108,7 +114,7 @@ All results below are measured directly against the repository (`Python 3.13.3`,
 | External Statistical Oracles | `tests/oracle/` (`sklearn`, `scipy`, `fairlearn`) | **PASS** (`< 1e-6` exact match; `< 1e-12` bootstrap ROC/PR-AUC) |
 | SHAP Local Additivity Property | `tests/properties/test_phase3_properties.py` | **PASS** (`< 1e-4` across RF, HistGB, LogReg, MLP & one-hot categoricals) |
 | Autopsy Bench (`synthetic_clean`, RF, `seeds=(42,43)`, `severity=0.85`) | `autopsy_core.bench.run_autopsy_bench` | **Recall `100.0%` (`12/12`)**, **RC Top-1 `90.0%`**, **RC Top-3 `100.0%`**, **Clean-Control FPR `0.0%`** |
-| Frontend Tests & Production Build | `cd frontend; npm test; npm run build` | **PASS** (`8/8` Vitest, `0` TypeScript/Vite errors) |
+| Frontend Tests & Production Build | `cd frontend; npm test; npm run build` | **PASS** (`14/14` Vitest, `0` TypeScript/Vite errors) |
 
 ---
 
@@ -123,6 +129,10 @@ All results below are measured directly against the repository (`Python 3.13.3`,
 
 ---
 
-## License
+## Ownership, Licensing & Third-Party Notices
 
-NEUROVEIL is released under the [MIT License](LICENSE).
+**An independent software project by Rudraksha Patil.**
+
+- **Historical MIT Releases & Distributions:** NEUROVEIL `v1.0.0`, `v1.0.1`, and all publicly distributed commits on `main` through commit `f98f50291ade5179b895313f9200f5350637be20` were released under the **MIT License**. Those permissions remain permanently in effect for those versions.
+- **Future Releases:** Eligible original changes and future releases after commit `f98f50291ade5179b895313f9200f5350637be20` are © 2026 Rudraksha Patil — All rights reserved, subject to applicable third-party licenses and historical MIT release terms. See [LICENSE](LICENSE) for full terms.
+- **Third-Party Software:** All upstream open-source libraries and public benchmark datasets remain the property of their respective authors under their own licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

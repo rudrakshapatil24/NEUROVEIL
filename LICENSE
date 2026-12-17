@@ -1,3 +1,46 @@
+NEUROVEIL — Licensing & Historical Release Terms
+Copyright (c) 2026 Rudraksha Patil
+
+===============================================================================
+1. FUTURE PROPRIETARY TERMS (AFTER COMMIT f98f50291ade5179b895313f9200f5350637be20)
+===============================================================================
+
+For original NEUROVEIL code, documentation, and brand assets authored by
+Rudraksha Patil and introduced after commit
+f98f50291ade5179b895313f9200f5350637be20 (including eligible future releases
+after v1.0.1):
+
+All rights reserved.
+
+Except where explicitly permitted by written permission from the copyright
+holder, or as permitted under applicable law, you may view the public
+repository for evaluation, review, and educational inspection, but you may not
+copy, redistribute, sublicense, sell, or create commercial derivative works
+from newly introduced proprietary portions without prior permission.
+
+Important clarifications:
+- Public visibility of this repository does not make source code confidential,
+  nor does it waive copyright in newly introduced proprietary changes.
+- Third-party libraries, packages, and public benchmark datasets remain subject
+  to their respective upstream licenses and are not claimed as proprietary
+  property of Rudraksha Patil. See THIRD_PARTY_NOTICES.md.
+- Any generated, externally sourced, or third-party assets whose exclusive
+  ownership is not independently established are excluded from proprietary
+  exclusivity claims.
+- Nothing in this section revokes or restricts permissions previously granted
+  under the MIT License for historical versions described in Section 2 below.
+
+===============================================================================
+2. PRESERVED HISTORICAL MIT LICENSE (v1.0.0, v1.0.1 & PRIOR PUBLIC COMMITS)
+===============================================================================
+
+NEUROVEIL releases v1.0.0 (tag v1.0.0, commit b0b6f8ed9d9d1e5a7abcea867ad7e2089c65736f),
+v1.0.1 (tag v1.0.1, commit e35b4ffdc26b0fc128923944624e04e1ccf71366), and all
+publicly distributed commits on `main` through commit
+f98f50291ade5179b895313f9200f5350637be20 were distributed under the MIT License
+below. Those historical MIT permissions remain permanently in effect for those
+versions and cannot be retroactively revoked:
+
 MIT License
 
 Copyright (c) 2026 Rudraksha Patil
