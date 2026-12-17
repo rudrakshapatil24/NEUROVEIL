@@ -11,6 +11,9 @@ interface AutopsyBenchPageProps {
   benchError: string | null;
   onStartBench: (severity: number) => void;
   onCancelBench: () => void;
+  staticDemo?: boolean;
+  precomputedInjectors?: BenchInjectorInfo[];
+  benchLoading?: boolean;
 }
 
 export function AutopsyBenchPage({
@@ -19,22 +22,31 @@ export function AutopsyBenchPage({
   benchError,
   onStartBench,
   onCancelBench,
+  staticDemo = false,
+  precomputedInjectors,
+  benchLoading = false,
 }: AutopsyBenchPageProps) {
   const palette = useChartPalette();
-  const [injectors, setInjectors] = useState<BenchInjectorInfo[]>([]);
+  const [injectors, setInjectors] = useState<BenchInjectorInfo[]>(precomputedInjectors ?? []);
   const [severity, setSeverity] = useState(0.85);
 
   const isRunning =
     benchJob !== null && (benchJob.status === "queued" || benchJob.status === "running");
 
   useEffect(() => {
+    if (staticDemo) {
+      if (precomputedInjectors) {
+        setInjectors(precomputedInjectors);
+      }
+      return;
+    }
     void api
       .listBenchInjectors()
       .then(setInjectors)
       .catch(() => {
         // Handled cleanly if backend is offline
       });
-  }, []);
+  }, [staticDemo, precomputedInjectors]);
 
   const faultEntries = benchSummary ? Object.entries(benchSummary.fault_recall) : [];
 
@@ -46,40 +58,62 @@ export function AutopsyBenchPage({
         subtitle="Plants 6 independently validated faults into clean data, pairs them with clean control runs, and measures real Detector Recall and False-Positive Rates asynchronously."
       />
 
-      <div className="editorial-card p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          <label className="flex items-center gap-2.5">
-            <span className="text-muted">Fault Severity:</span>
-            <input
-              type="range"
-              min={0.3}
-              max={1.0}
-              step={0.05}
-              value={severity}
-              disabled={isRunning}
-              onChange={(e) => setSeverity(Number(e.target.value))}
-              className="accent-accent"
-            />
-            <span className="font-mono text-accent font-medium">{severity.toFixed(2)}</span>
-          </label>
-          <span className="text-faint font-mono">
-            Dataset: synthetic_clean · Seeds: [42, 43]
-          </span>
-        </div>
-        <button
-          type="button"
-          disabled={isRunning}
-          onClick={() => onStartBench(severity)}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-ink text-canvas hover:opacity-90 disabled:opacity-50 transition"
+      {staticDemo ? (
+        <div
+          role="status"
+          className="editorial-card p-5 flex flex-wrap items-center justify-between gap-4 text-xs"
         >
-          {isRunning ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <FlaskConical className="w-4 h-4" />
+          <div className="space-y-1">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-accent">
+              Precomputed Autopsy Bench Result · v1.0.1
+            </div>
+            <p className="text-muted leading-relaxed">
+              Showing genuine precomputed benchmark output (Dataset: <code className="font-mono">synthetic_clean</code> · Random Forest · Seeds: <code className="font-mono">[42, 43]</code> · Severity: <code className="font-mono">0.85</code>). Run NEUROVEIL locally to execute live Autopsy Bench sweeps.
+            </p>
+          </div>
+          {benchLoading && (
+            <span className="inline-flex items-center gap-1.5 text-muted">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Loading benchmark sample...
+            </span>
           )}
-          {isRunning ? "Running Autopsy Bench..." : "Run Live Autopsy Bench"}
-        </button>
-      </div>
+        </div>
+      ) : (
+        <div className="editorial-card p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <label className="flex items-center gap-2.5">
+              <span className="text-muted">Fault Severity:</span>
+              <input
+                type="range"
+                min={0.3}
+                max={1.0}
+                step={0.05}
+                value={severity}
+                disabled={isRunning}
+                onChange={(e) => setSeverity(Number(e.target.value))}
+                className="accent-accent"
+              />
+              <span className="font-mono text-accent font-medium">{severity.toFixed(2)}</span>
+            </label>
+            <span className="text-faint font-mono">
+              Dataset: synthetic_clean · Seeds: [42, 43]
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={isRunning}
+            onClick={() => onStartBench(severity)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-ink text-canvas hover:opacity-90 disabled:opacity-50 transition"
+          >
+            {isRunning ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <FlaskConical className="w-4 h-4" />
+            )}
+            {isRunning ? "Running Autopsy Bench..." : "Run Live Autopsy Bench"}
+          </button>
+        </div>
+      )}
 
       {isRunning && benchJob && (
         <div className="liquid-glass rounded-2xl p-5 space-y-3">

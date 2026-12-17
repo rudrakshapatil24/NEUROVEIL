@@ -20,12 +20,14 @@ import {
 import { api } from "./api/client";
 import { useTheme } from "./context/ThemeContext";
 import type {
+  BenchInjectorInfo,
   BenchJobStatus,
   BenchSummary,
   BuiltinDatasetInfo,
   ByomRunRequest,
   CustomTrainRunRequest,
   DemoModelInfo,
+  ExplainRowResponse,
   HealthResponse,
   JobStatus,
   RunConfig,
@@ -33,6 +35,16 @@ import type {
   ViewMode,
 } from "./types/api";
 import { EmptyState } from "./components/Common";
+import { StaticShowcaseBanner } from "./components/StaticShowcaseBanner";
+import { StaticShowcaseSetup } from "./components/StaticShowcaseSetup";
+import {
+  IS_STATIC_DEMO,
+  loadShowcaseBench,
+  loadShowcaseManifest,
+  loadShowcaseSample,
+  type ShowcaseManifest,
+  type ShowcaseSampleEntry,
+} from "./showcase/staticShowcase";
 import { CaseSetupPage } from "./pages/CaseSetupPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { DataHealthPage } from "./pages/DataHealthPage";
@@ -118,7 +130,7 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export function App() {
+export function App({ staticDemo = IS_STATIC_DEMO }: { staticDemo?: boolean } = {}) {
   const { resolvedTheme, setPreference } = useTheme();
   const [activeTab, setActiveTab] = useState<string>("setup");
   const viewMode: ViewMode = "advanced";
@@ -133,6 +145,14 @@ export function App() {
   const [benchError, setBenchError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inspectRowIdx, setInspectRowIdx] = useState<number | null>(null);
+
+  // Static Showcase Mode state (unused when staticDemo is false)
+  const [showcaseManifest, setShowcaseManifest] = useState<ShowcaseManifest | null>(null);
+  const [activeSampleEntry, setActiveSampleEntry] = useState<ShowcaseSampleEntry | null>(null);
+  const [loadingSampleId, setLoadingSampleId] = useState<string | null>(null);
+  const [precomputedRows, setPrecomputedRows] = useState<Record<string, ExplainRowResponse>>({});
+  const [precomputedInjectors, setPrecomputedInjectors] = useState<BenchInjectorInfo[]>([]);
+  const [showcaseBenchLoading, setShowcaseBenchLoading] = useState(false);
 
   const pollTimerRef = useRef<number | null>(null);
   const benchTimerRef = useRef<number | null>(null);
@@ -151,10 +171,66 @@ export function App() {
     }
   };
 
+  const selectShowcaseSample = async (
+    sampleId: string,
+    manifestOverride?: ShowcaseManifest
+  ) => {
+    const manifest = manifestOverride ?? showcaseManifest;
+    if (!manifest) return;
+    const entry = manifest.samples.find((s) => s.sample_id === sampleId);
+    if (!entry) return;
+    setLoadingSampleId(sampleId);
+    setError(null);
+    try {
+      const bundle = await loadShowcaseSample(entry);
+      setActiveSampleEntry(entry);
+      setActiveRun(bundle.run);
+      setPrecomputedRows(bundle.precomputed_row_explanations ?? {});
+      setInspectRowIdx(null);
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to load precomputed NEUROVEIL sample.");
+    } finally {
+      setLoadingSampleId(null);
+    }
+  };
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const initialRunId = params.get("runId");
     const initialTab = params.get("tab");
+
+    if (staticDemo) {
+      let cancelled = false;
+      void loadShowcaseManifest()
+        .then(async (manifest) => {
+          if (cancelled) return;
+          setShowcaseManifest(manifest);
+          const defaultEntry =
+            manifest.samples.find((s) => s.sample_id === manifest.default_sample_id) ??
+            manifest.samples[0];
+          if (defaultEntry) {
+            setLoadingSampleId(defaultEntry.sample_id);
+            try {
+              const bundle = await loadShowcaseSample(defaultEntry);
+              if (cancelled) return;
+              setActiveSampleEntry(defaultEntry);
+              setActiveRun(bundle.run);
+              setPrecomputedRows(bundle.precomputed_row_explanations ?? {});
+              if (initialTab) setActiveTab(initialTab);
+            } finally {
+              if (!cancelled) setLoadingSampleId(null);
+            }
+          }
+        })
+        .catch((err: any) => {
+          if (!cancelled) {
+            setError(err?.message ?? "Failed to load static showcase manifest.");
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
 
     void Promise.all([api.health(), api.datasets(), api.models()])
       .then(([h, ds, ms]) => {
@@ -175,7 +251,32 @@ export function App() {
       stopPolling();
       stopBenchPolling();
     };
-  }, []);
+  }, [staticDemo]);
+
+  // Load precomputed Autopsy Bench on demand in Static Showcase Mode
+  useEffect(() => {
+    if (!staticDemo || activeTab !== "bench" || !showcaseManifest || benchSummary) return;
+    let cancelled = false;
+    setShowcaseBenchLoading(true);
+    setBenchError(null);
+    void loadShowcaseBench(showcaseManifest.bench_url)
+      .then((bundle) => {
+        if (cancelled) return;
+        setBenchSummary(bundle.summary);
+        setPrecomputedInjectors(bundle.injectors ?? []);
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setBenchError(err?.message ?? "Failed to load precomputed Autopsy Bench sample.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setShowcaseBenchLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [staticDemo, activeTab, showcaseManifest, benchSummary]);
 
   const pollSubmittedRun = (run_id: string, queuedStage: string) => {
     setActiveJob({
@@ -313,6 +414,18 @@ export function App() {
 
   const renderContent = () => {
     if (activeTab === "setup") {
+      if (staticDemo) {
+        return (
+          <StaticShowcaseSetup
+            samples={showcaseManifest?.samples ?? []}
+            activeSampleId={activeSampleEntry?.sample_id ?? null}
+            loadingSampleId={loadingSampleId}
+            error={error}
+            onSelectSample={(id) => void selectShowcaseSample(id)}
+            onNavigate={selectTab}
+          />
+        );
+      }
       return (
         <CaseSetupPage
           datasets={datasets}
@@ -337,6 +450,9 @@ export function App() {
           benchError={benchError}
           onStartBench={handleStartBench}
           onCancelBench={handleCancelBench}
+          staticDemo={staticDemo}
+          precomputedInjectors={precomputedInjectors}
+          benchLoading={showcaseBenchLoading}
         />
       );
     }
@@ -369,7 +485,13 @@ export function App() {
         return <ExplainabilityPage run={activeRun} viewMode={viewMode} />;
       case "row":
         return (
-          <RowInspectorPage run={activeRun} viewMode={viewMode} initialRowIndex={inspectRowIdx} />
+          <RowInspectorPage
+            run={activeRun}
+            viewMode={viewMode}
+            initialRowIndex={inspectRowIdx}
+            staticDemo={staticDemo}
+            precomputedExplanations={precomputedRows}
+          />
         );
       case "fairness":
         return <FairnessPage run={activeRun} viewMode={viewMode} />;
@@ -455,16 +577,30 @@ export function App() {
       </div>
 
       <div className="px-5 py-4 border-t border-hairline/80 text-[11px] font-mono text-faint space-y-1">
-        <div className="flex items-center gap-2">
-          <span
-            className={`w-2 h-2 rounded-full ${health ? "bg-positive" : "bg-critical"}`}
-          />
-          <span className="text-muted">Engine: {health ? "Connected" : "Offline"}</span>
-        </div>
-        {health && (
-          <div>
-            v{health.version} · Py {health.python_version} · sk {health.sklearn_version}
-          </div>
+        {staticDemo ? (
+          <>
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-accent" />
+              <span className="text-muted">Mode: Static Showcase</span>
+            </div>
+            <div>
+              Precomputed · v{showcaseManifest?.neuroveil_version ?? "1.0.1"}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <span
+                className={`w-2 h-2 rounded-full ${health ? "bg-positive" : "bg-critical"}`}
+              />
+              <span className="text-muted">Engine: {health ? "Connected" : "Offline"}</span>
+            </div>
+            {health && (
+              <div>
+                v{health.version} · Py {health.python_version} · sk {health.sklearn_version}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -559,7 +695,11 @@ export function App() {
               {activeRun && (
                 <div className="flex items-center gap-1.5">
                   <a
-                    href={api.reportHtmlUrl(activeRun.metadata.run_id)}
+                    href={
+                      staticDemo && activeSampleEntry
+                        ? activeSampleEntry.report_html_url
+                        : api.reportHtmlUrl(activeRun.metadata.run_id)
+                    }
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-ink text-canvas hover:opacity-90 transition"
@@ -568,8 +708,16 @@ export function App() {
                     Report
                   </a>
                   <a
-                    href={api.reportJsonUrl(activeRun.metadata.run_id)}
-                    download={`autopsy_${activeRun.dataset.dataset_id}_${activeRun.metadata.run_id}.json`}
+                    href={
+                      staticDemo && activeSampleEntry
+                        ? activeSampleEntry.report_json_url
+                        : api.reportJsonUrl(activeRun.metadata.run_id)
+                    }
+                    download={
+                      staticDemo && activeSampleEntry
+                        ? `neuroveil_${activeSampleEntry.sample_id}.json`
+                        : `autopsy_${activeRun.dataset.dataset_id}_${activeRun.metadata.run_id}.json`
+                    }
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-surface border border-hairline text-muted hover:text-ink transition"
                   >
                     <FileCode2 className="w-3.5 h-3.5" />
@@ -580,6 +728,15 @@ export function App() {
             </div>
           </div>
         </header>
+
+        {staticDemo && (
+          <StaticShowcaseBanner
+            samples={showcaseManifest?.samples ?? []}
+            activeSampleId={activeSampleEntry?.sample_id ?? null}
+            loadingSampleId={loadingSampleId}
+            onSelectSample={(id) => void selectShowcaseSample(id)}
+          />
+        )}
 
         <main
           key={activeTab}

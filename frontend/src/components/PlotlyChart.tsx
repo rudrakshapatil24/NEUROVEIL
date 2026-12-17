@@ -1,6 +1,8 @@
-import { memo, useEffect, useMemo, useRef } from "react";
-import Plotly from "plotly.js-dist-min";
+import { Suspense, lazy, memo, useMemo } from "react";
+import type Plotly from "plotly.js-dist-min";
 import { useTheme, type ResolvedTheme } from "../context/ThemeContext";
+
+const LazyPlotlyChartInner = lazy(() => import("./PlotlyChartInner"));
 
 export interface ChartPalette {
   accent: string;
@@ -73,7 +75,7 @@ export function useChartPalette(): ChartPalette {
   return useMemo(() => getChartPalette(resolvedTheme), [resolvedTheme]);
 }
 
-interface PlotlyChartProps {
+export interface PlotlyChartProps {
   data: Plotly.Data[];
   layout?: Partial<Plotly.Layout>;
   height?: number;
@@ -81,107 +83,21 @@ interface PlotlyChartProps {
   onPointClick?: (point: any) => void;
 }
 
-export const PlotlyChart = memo(function PlotlyChart({
-  data,
-  layout,
-  height = 320,
-  className = "",
-  onPointClick,
-}: PlotlyChartProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const palette = useChartPalette();
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const baseLayout: Partial<Plotly.Layout> = {
-      paper_bgcolor: "rgba(0,0,0,0)",
-      plot_bgcolor: "rgba(0,0,0,0)",
-      font: {
-        family: "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
-        color: palette.text,
-        size: 12,
-      },
-      margin: { t: 20, r: 20, b: 46, l: 56 },
-      xaxis: {
-        gridcolor: palette.grid,
-        zerolinecolor: palette.zeroLine,
-        linecolor: palette.grid,
-        tickfont: { family: "JetBrains Mono, ui-monospace, monospace", size: 11, color: palette.tickText },
-        titlefont: { size: 11, color: palette.tickText },
-      },
-      yaxis: {
-        gridcolor: palette.grid,
-        zerolinecolor: palette.zeroLine,
-        linecolor: palette.grid,
-        tickfont: { family: "JetBrains Mono, ui-monospace, monospace", size: 11, color: palette.tickText },
-        titlefont: { size: 11, color: palette.tickText },
-      },
-      hoverlabel: {
-        bgcolor: palette.hoverBg,
-        bordercolor: palette.hoverBorder,
-        font: { color: palette.hoverText, size: 12, family: "Inter, sans-serif" },
-      },
-      legend: {
-        bgcolor: palette.legendBg,
-        bordercolor: palette.legendBorder,
-        borderwidth: 1,
-        font: { size: 11, color: palette.tickText },
-      },
-    };
-
-    const mergedLayout: Partial<Plotly.Layout> = {
-      ...baseLayout,
-      ...layout,
-      height,
-      xaxis: { ...baseLayout.xaxis, ...(layout?.xaxis ?? {}) },
-      yaxis: { ...baseLayout.yaxis, ...(layout?.yaxis ?? {}) },
-    };
-
-    const config: Partial<Plotly.Config> = {
-      responsive: true,
-      displaylogo: false,
-      modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"],
-    };
-
-    Plotly.react(el, data, mergedLayout, config);
-
-    const handleClick = (evt: any) => {
-      if (onPointClick && evt?.points?.length) {
-        onPointClick(evt.points[0]);
+export const PlotlyChart = memo(function PlotlyChart(props: PlotlyChartProps) {
+  const height = props.height ?? 320;
+  return (
+    <Suspense
+      fallback={
+        <div
+          className={`w-full rounded-xl bg-subtle/60 border border-hairline/60 flex items-center justify-center text-xs text-muted ${props.className ?? ""}`}
+          style={{ minHeight: height }}
+          aria-busy="true"
+        >
+          Loading interactive chart...
+        </div>
       }
-    };
-    const plotlyEl = el as unknown as {
-      on?: (ev: string, fn: (e: any) => void) => void;
-      removeAllListeners?: (ev: string) => void;
-    };
-    if (onPointClick && plotlyEl.on) {
-      plotlyEl.on("plotly_click", handleClick);
-    }
-
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => {
-            try {
-              Plotly.Plots.resize(el);
-            } catch {
-              // Ignore resize during unmount
-            }
-          })
-        : null;
-    observer?.observe(el);
-
-    return () => {
-      observer?.disconnect();
-      plotlyEl.removeAllListeners?.("plotly_click");
-      try {
-        Plotly.purge(el);
-      } catch {
-        // Ignore purge in jsdom
-      }
-    };
-  }, [data, layout, height, onPointClick, palette]);
-
-  return <div ref={containerRef} className={`w-full ${className}`} style={{ minHeight: height }} />;
+    >
+      <LazyPlotlyChartInner {...props} />
+    </Suspense>
+  );
 });

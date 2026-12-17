@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "neuroveil_version": "1.0.1",
+  "generated_at": "2026-12-17T11:59:20Z",
+  "default_sample_id": "breast_cancer_rf",
+  "bench_url": "/samples/autopsy_bench.json",
+  "samples": [
+    {
+      "sample_id": "breast_cancer_rf",
+      "label": "Breast Cancer Wisconsin \u00b7 Random Forest",
+      "dataset_id": "breast_cancer",
+      "display_name": "Breast Cancer Wisconsin (Diagnostic)",
+      "model_type": "random_forest",
+      "model_name": "Random Forest",
+      "summary": "Real clinical tabular benchmark (569 rows, 30 features) audited with RandomForestClassifier across M1\u2013M7, SHAP/LIME Trust Indicator, and Root-Cause Engine.",
+      "run_url": "/samples/breast_cancer_rf.json",
+      "report_html_url": "/samples/breast_cancer_rf.html",
+      "report_json_url": "/samples/breast_cancer_rf_report.json",
+      "n_findings": 4,
+      "roc_auc": null,
+      "provenance": {
+        "neuroveil_version": "1.0.1",
+        "dataset_id": "breast_cancer",
+        "model_type": "random_forest",
+        "random_state": 42,
+        "generated_at": "2026-12-17T11:55:27Z",
+        "source": "precomputed_neuroveil_v1.0.1",
+        "precomputed_row_indices": [
+          0,
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "sample_id": "synthetic_clean_rf",
+      "label": "Synthetic Clean Benchmark \u00b7 Random Forest",
+      "dataset_id": "synthetic_clean",
+      "display_name": "Synthetic Clean Binary Benchmark",
+      "model_type": "random_forest",
+      "model_name": "Random Forest",
+      "summary": "Deterministic offline synthetic benchmark with sensitive attributes, demonstrating Fairness (M6), Reliability (M7), and clean-control diagnostics.",
+      "run_url": "/samples/synthetic_clean_rf.json",
+      "report_html_url": "/samples/synthetic_clean_rf.html",
+      "report_json_url": "/samples/synthetic_clean_rf_report.json",
+      "n_findings": 2,
+      "roc_auc": null,
+      "provenance": {
+        "neuroveil_version": "1.0.1",
+        "dataset_id": "synthetic_clean",
+        "model_type": "random_forest",
+        "random_state": 42,
+        "generated_at": "2026-12-17T11:55:27Z",
+        "source": "precomputed_neuroveil_v1.0.1",
+        "precomputed_row_indices": [
+          64,
+          153
+        ]
+      }
+    }
+  ]
+}

@@ -16,10 +16,14 @@ export function RowInspectorPage({
   run,
   viewMode,
   initialRowIndex,
+  staticDemo = false,
+  precomputedExplanations,
 }: {
   run: RunResult;
   viewMode: ViewMode;
   initialRowIndex: number | null;
+  staticDemo?: boolean;
+  precomputedExplanations?: Record<string, ExplainRowResponse>;
 }) {
   const palette = useChartPalette();
   const localMeta = run.sections.local_investigator ?? {};
@@ -34,6 +38,23 @@ export function RowInspectorPage({
   const cacheRef = useRef<Map<string, ExplainRowResponse>>(new Map());
 
   const loadExplanation = async (idx: number) => {
+    if (staticDemo) {
+      abortRef.current?.abort();
+      setLoading(false);
+      const pre = precomputedExplanations?.[String(idx)];
+      if (pre) {
+        setError(null);
+        setData(pre);
+      } else {
+        setData(null);
+        const available = Object.keys(precomputedExplanations ?? {}).join(", ");
+        setError(
+          `Row #${idx} is not precomputed in Static Showcase Mode (available sample rows: ${available || "none"}). Run NEUROVEIL locally for on-demand explanations of any test row.`
+        );
+      }
+      return;
+    }
+
     const cacheKey = `${run.metadata.run_id}:${idx}`;
     const cached = cacheRef.current.get(cacheKey);
     if (cached) {
