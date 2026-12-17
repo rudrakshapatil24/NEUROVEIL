@@ -5,7 +5,11 @@ import type {
   RunResult,
 } from "../types/api";
 
-export const IS_STATIC_DEMO: boolean = import.meta.env.VITE_STATIC_DEMO === "true";
+export function parseStaticDemoFlag(value: unknown): boolean {
+  return typeof value === "string" && value.trim().toLowerCase() === "true";
+}
+
+export const IS_STATIC_DEMO: boolean = parseStaticDemoFlag(import.meta.env.VITE_STATIC_DEMO);
 
 export const STATIC_SHOWCASE_NOTICE =
   "Static Showcase Mode — Exploring precomputed NEUROVEIL diagnostic results. Run locally for live model execution, custom CSV and BYOM analysis.";

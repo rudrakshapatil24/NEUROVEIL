@@ -5,6 +5,7 @@ import { App } from "../App";
 import {
   STATIC_SHOWCASE_NOTICE,
   clearShowcaseCache,
+  parseStaticDemoFlag,
 } from "../showcase/staticShowcase";
 import manifestJson from "../../public/samples/manifest.json";
 import breastCancerJson from "../../public/samples/breast_cancer_rf.json";
@@ -148,6 +149,18 @@ describe("NEUROVEIL Static Showcase Mode", () => {
       expect(calledUrls).toContain("/samples/autopsy_bench.json");
       expect(calledUrls.some((u) => u.startsWith("/api"))).toBe(false);
     });
+  });
+
+  it("parses VITE_STATIC_DEMO resiliently for whitespace and casing while failing closed by default", () => {
+    expect(parseStaticDemoFlag("true")).toBe(true);
+    expect(parseStaticDemoFlag("  true  ")).toBe(true);
+    expect(parseStaticDemoFlag("TRUE")).toBe(true);
+    expect(parseStaticDemoFlag(" True\t")).toBe(true);
+    expect(parseStaticDemoFlag("false")).toBe(false);
+    expect(parseStaticDemoFlag("")).toBe(false);
+    expect(parseStaticDemoFlag("   ")).toBe(false);
+    expect(parseStaticDemoFlag(undefined)).toBe(false);
+    expect(parseStaticDemoFlag("1")).toBe(false);
   });
 
   it("handles sample manifest load failure gracefully with an error alert", async () => {

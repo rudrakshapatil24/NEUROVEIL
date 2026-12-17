@@ -82,7 +82,9 @@ This starts FastAPI on `http://127.0.0.1:8000` and the React/Vite UI on `http://
 > **Demo / Read-Only Mode & Configuration:** Set `$env:DEMO_MODE="true"` before launching to disable all custom CSV and BYOM file-upload endpoints (`HTTP 403`) while keeping built-in benchmarks and Autopsy Bench active. See [`.env.example`](.env.example) for all supported runtime security and storage environment variables (`ALLOW_UNSAFE_PICKLE=false`, `NEUROVEIL_DATA_DIR`, `NEUROVEIL_CORS_ORIGINS`, `NEUROVEIL_ENABLE_DOCS=false`, rate-limit/concurrency controls, and trusted-proxy settings).
 
 ### Static Showcase Mode (Zero-Backend Public Frontend)
-NEUROVEIL also includes an optional static showcase build (`VITE_STATIC_DEMO=true`) designed for `$0` static hosting (such as Cloudflare Pages Free) with no central Python backend:
+- **Live Public Showcase:** **[https://neuroveil-lab.pages.dev/](https://neuroveil-lab.pages.dev/)** *(hosted on Cloudflare Pages Free — precomputed `v1.0.1` diagnostic samples, no central backend)*
+
+NEUROVEIL includes an optional static showcase build (`VITE_STATIC_DEMO=true`) designed for `$0` static hosting with no central Python backend:
 
 ```powershell
 cd frontend
