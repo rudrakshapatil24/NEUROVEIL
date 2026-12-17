@@ -90,11 +90,11 @@ All results below are measured directly against the repository (`Python 3.13.3`,
 | Verification Gate | Command | Verified Result |
 |---|---|---|
 | Python Linter | `.\.venv\Scripts\ruff.exe check autopsy_core backend tests` | **PASS** (`0` errors) |
-| Full Python Suite (Unit, Oracle, Property, Security, Integration) | `.\.venv\Scripts\pytest.exe -q tests/` | **PASS** (`154 passed`) |
+| Full Python Suite (Unit, Oracle, Property, Security, Integration) | `.\.venv\Scripts\pytest.exe -q tests/` | **PASS** (`158 passed`) |
 | External Statistical Oracles | `tests/oracle/` (`sklearn`, `scipy`, `fairlearn`) | **PASS** (`< 1e-6` exact match; `< 1e-12` bootstrap ROC/PR-AUC) |
 | SHAP Local Additivity Property | `tests/properties/test_phase3_properties.py` | **PASS** (`< 1e-4` across RF, HistGB, LogReg, MLP & one-hot categoricals) |
 | Autopsy Bench (`synthetic_clean`, RF, `seeds=(42,43)`, `severity=0.85`) | `autopsy_core.bench.run_autopsy_bench` | **Recall `100.0%` (`12/12`)**, **RC Top-1 `90.0%`**, **RC Top-3 `100.0%`**, **Clean-Control FPR `0.0%`** |
-| Frontend Tests & Production Build | `cd frontend; npm test; npm run build` | **PASS** (`5/5` Vitest, `0` TypeScript/Vite errors) |
+| Frontend Tests & Production Build | `cd frontend; npm test; npm run build` | **PASS** (`8/8` Vitest, `0` TypeScript/Vite errors) |
 
 ---
 
@@ -105,7 +105,7 @@ All results below are measured directly against the repository (`Python 3.13.3`,
 - **[Autopsy Bench Results](docs/AUTOPSY_BENCH_RESULTS.md)** — Freshly measured validation results, per-injector breakdown, environment details, and methodology caveats.
 - **[Bring Your Own Model (BYOM) Guide](docs/BYOM_GUIDE.md)** — Step-by-step `.skops` export snippet, server-side `ALLOW_UNSAFE_PICKLE` policy, evaluation CSV preparation, compatibility checks, and capability matrix reference.
 - **[Environment Configuration Reference](.env.example)** — All supported runtime environment variables, safe defaults, and fail-closed security settings.
-- **[Project Status & Phase History](PROJECT_STATUS.md)** — Complete phase-by-phase verification log from Phase 1 through Phase 9B.
+- **[Project Status & Phase History](PROJECT_STATUS.md)** — Complete phase-by-phase verification log from Phase 1 through v1.0.1 maintenance.
 
 ---
 

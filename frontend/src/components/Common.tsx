@@ -113,6 +113,36 @@ export function DisclaimerBanner({ title, text }: { title: string; text: string 
   );
 }
 
+export function DatasetCaveatsNotice({ caveats }: { caveats: string[] }) {
+  if (!caveats || caveats.length === 0) return null;
+  const hasAllMissingExclusion = caveats.some((c) => c.includes("100%-missing"));
+  return (
+    <div
+      role="status"
+      className="rounded-xl bg-warning/10 border border-warning/30 p-3.5 text-xs text-ink space-y-1.5"
+    >
+      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-warning">
+        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+        <span>Dataset &amp; Preprocessing Caveats</span>
+      </div>
+      <ul className="space-y-1">
+        {caveats.map((caveat, idx) => (
+          <li key={idx} className="leading-relaxed">
+            • {caveat}
+          </li>
+        ))}
+      </ul>
+      {hasAllMissingExclusion && (
+        <p className="text-[11px] text-muted pt-0.5 leading-relaxed">
+          Automatic exclusion applies only to columns with 100% missing values in the training
+          data; partially missing columns are retained and imputed, and your uploaded source file
+          is not modified.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function FindingCard({ finding, viewMode }: { finding: Finding; viewMode: ViewMode }) {
   return (
     <article className="editorial-card p-5 space-y-3.5">

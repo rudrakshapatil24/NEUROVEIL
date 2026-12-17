@@ -1,5 +1,6 @@
 import type { RunResult, ViewMode } from "../types/api";
 import {
+  DatasetCaveatsNotice,
   DisclaimerBanner,
   FindingCard,
   KPICard,
@@ -55,6 +56,8 @@ export function DataHealthPage({ run, viewMode }: { run: RunResult; viewMode: Vi
           tone={leakRows.some((l) => l.flagged) ? "critical" : "positive"}
         />
       </div>
+
+      <DatasetCaveatsNotice caveats={run.dataset.caveats} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="editorial-card p-6">

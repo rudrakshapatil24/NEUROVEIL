@@ -141,7 +141,8 @@ def profile_csv(
     size = file_path.stat().st_size
 
     n_rows, n_cols = int(df.shape[0]), int(df.shape[1])
-    n_missing_cells = int(df.isna().sum().sum())
+    col_missing = df.isna().sum()
+    n_missing_cells = int(col_missing.sum())
     n_duplicate_rows = int(df.duplicated().sum())
 
     columns: list[ColumnProfile] = []
@@ -159,7 +160,7 @@ def profile_csv(
 
     for col in df.columns:
         s = df[col]
-        n_miss = int(s.isna().sum())
+        n_miss = int(col_missing[col])
         miss_rate = float(n_miss / n_rows) if n_rows > 0 else 0.0
         non_null = s.dropna()
         unique_vals = pd.unique(non_null)

@@ -119,3 +119,56 @@ def test_all_features_completely_missing_fails_safely(tmp_path: Path) -> None:
 
     with pytest.raises(SchemaValidationError, match="100% missing values"):
         load_custom_binary_dataset(csv_path, target_col="target", random_state=42)
+
+
+def test_all_nan_sensitive_feature_removed_while_valid_and_partial_sensitive_preserved(
+    tmp_path: Path,
+) -> None:
+    rng = np.random.default_rng(123)
+    n = 120
+    df = pd.DataFrame(
+        {
+            "feat_num": rng.normal(0, 1, n),
+            "empty_sens": [np.nan] * n,
+            "valid_sens": rng.choice(["A", "B"], size=n),
+            "partial_sens": rng.choice(["G1", "G2", None], size=n, p=[0.4, 0.4, 0.2]),
+            "feat_extra": rng.normal(2, 1, n),
+            "target": [0] * 60 + [1] * 60,
+        }
+    )
+    df.loc[0:9, "feat_num"] = np.nan
+    csv_path = _write_csv(tmp_path / "all_nan_sensitive.csv", df)
+
+    ds = load_custom_binary_dataset(
+        csv_path,
+        target_col="target",
+        sensitive_features=["empty_sens", "valid_sens", "partial_sens"],
+        random_state=42,
+    )
+
+    # All-NaN feature is excluded from both feature columns and sensitive_features
+    assert "empty_sens" not in ds.metadata.feature_names
+    assert "empty_sens" not in ds.X_train.columns
+    assert "empty_sens" not in ds.X_test.columns
+    assert "empty_sens" not in ds.metadata.sensitive_features
+
+    # Remaining valid and partially missing sensitive features are preserved in order
+    assert ds.metadata.sensitive_features == ["valid_sens", "partial_sens"]
+
+    # Retained feature order and partially missing preprocessing inputs remain intact
+    assert ds.metadata.feature_names == ["feat_num", "valid_sens", "partial_sens", "feat_extra"]
+    assert list(ds.X_train.columns) == ["feat_num", "valid_sens", "partial_sens", "feat_extra"]
+    assert list(ds.X_test.columns) == ["feat_num", "valid_sens", "partial_sens", "feat_extra"]
+    assert ds.X_train["partial_sens"].isna().any() or ds.X_test["partial_sens"].isna().any()
+    assert ds.X_train["feat_num"].isna().any() or ds.X_test["feat_num"].isna().any()
+    assert any("empty_sens" in c and "100%-missing" in c for c in ds.metadata.caveats)
+
+    # Edge case: when the only requested sensitive feature is 100% missing, sensitive_features becomes empty cleanly
+    ds_only_empty_sens = load_custom_binary_dataset(
+        csv_path,
+        target_col="target",
+        sensitive_features=["empty_sens"],
+        random_state=42,
+    )
+    assert ds_only_empty_sens.metadata.sensitive_features == []
+    assert "empty_sens" not in ds_only_empty_sens.metadata.feature_names

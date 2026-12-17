@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -50,6 +50,20 @@ export function CustomDatasetPanel({
   const [nBootstrap, setNBootstrap] = useState(200);
   const [shapRows, setShapRows] = useState(200);
 
+  const { allEmptyCols, allEmptyColNames } = useMemo(() => {
+    const cols = profile
+      ? profile.columns.filter(
+          (c) =>
+            c.missing_rate >= 1.0 ||
+            c.warnings.some((w) => w.toLowerCase().includes("100% missing"))
+        )
+      : [];
+    return {
+      allEmptyCols: cols,
+      allEmptyColNames: new Set(cols.map((c) => c.name)),
+    };
+  }, [profile]);
+
   if (demoMode) {
     return (
       <div className="editorial-card p-6 flex items-start gap-3 text-sm">
@@ -87,6 +101,7 @@ export function CustomDatasetPanel({
 
   const selectedTargetObj = profile?.columns.find((c) => c.name === targetCol);
   const isTargetBinary = Boolean(selectedTargetObj?.is_binary_candidate);
+  const excludedEmptyFeatureCols = allEmptyCols.filter((c) => c.name !== targetCol);
 
   const toggleItem = (list: string[], val: string, setter: (v: string[]) => void) => {
     setter(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
@@ -182,17 +197,50 @@ export function CustomDatasetPanel({
               </div>
             )}
 
+            {excludedEmptyFeatureCols.length > 0 && (
+              <div
+                role="status"
+                className="rounded-xl bg-warning/10 border border-warning/30 p-3 text-xs text-ink space-y-1.5"
+              >
+                {excludedEmptyFeatureCols.map((c) => (
+                  <div key={c.name} className="flex items-start gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
+                    <span>
+                      Column excluded: <code className="font-mono font-medium">{c.name}</code> —
+                      this feature contains no usable values (100% missing) and will be
+                      automatically excluded during preprocessing before analysis.
+                    </span>
+                  </div>
+                ))}
+                <div className="pl-5 text-[11px] text-muted leading-relaxed">
+                  Partially missing columns are not excluded by this rule and are imputed
+                  automatically. Your original uploaded CSV file is not modified.
+                </div>
+              </div>
+            )}
+
             {/* 5-row Preview */}
             <div className="overflow-x-auto rounded-xl border border-hairline">
               <table className="w-full text-xs">
                 <thead className="bg-subtle text-muted text-[11px]">
                   <tr>
-                    {profile.columns.slice(0, 10).map((c) => (
-                      <th key={c.name} className="px-3 py-2 text-left font-medium whitespace-nowrap">
-                        {c.name}
-                        <span className="ml-1.5 text-[10px] text-faint font-mono">{c.inferred_kind}</span>
-                      </th>
-                    ))}
+                    {profile.columns.slice(0, 10).map((c) => {
+                      const isAllEmpty = allEmptyColNames.has(c.name);
+                      return (
+                        <th key={c.name} className="px-3 py-2 text-left font-medium whitespace-nowrap">
+                          {c.name}
+                          <span className="ml-1.5 text-[10px] text-faint font-mono">{c.inferred_kind}</span>
+                          {isAllEmpty && (
+                            <span
+                              title={c.warnings.join(" ") || undefined}
+                              className="ml-1.5 px-1.5 py-0.5 rounded bg-warning/15 text-warning border border-warning/30 text-[10px] font-medium"
+                            >
+                              100% missing
+                            </span>
+                          )}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline">

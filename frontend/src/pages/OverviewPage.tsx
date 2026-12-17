@@ -1,6 +1,13 @@
 import { useState } from "react";
 import type { RunResult, Severity, ViewMode } from "../types/api";
-import { FindingCard, KPICard, PageHeader, fmtNum, fmtPct } from "../components/Common";
+import {
+  DatasetCaveatsNotice,
+  FindingCard,
+  KPICard,
+  PageHeader,
+  fmtNum,
+  fmtPct,
+} from "../components/Common";
 
 export function OverviewPage({
   run,
@@ -173,6 +180,7 @@ export function OverviewPage({
               </div>
             </div>
           </div>
+          <DatasetCaveatsNotice caveats={run.dataset.caveats} />
           {viewMode === "advanced" && (
             <div className="text-[11px] font-mono text-faint pt-1">
               Python {run.metadata.python_version} · sklearn{" "}
