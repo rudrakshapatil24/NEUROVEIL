@@ -134,6 +134,9 @@ All results below are measured directly against the repository (`Python 3.13.3`,
 - **[Portfolio & Project Overview](docs/PORTFOLIO.md)** — Concise portfolio descriptions, resume bullets, verified technical achievements, and architecture summary.
 - **[Environment Configuration Reference](.env.example)** — All supported runtime environment variables, safe defaults, and fail-closed security settings.
 - **[Project Status & Phase History](PROJECT_STATUS.md)** — Phase-by-phase engineering and verification log.
+- **[Responsible Use & Project Limitations](docs/RESPONSIBLE_USE_AND_PROJECT_LIMITATIONS.md)** — Plain-language intended/inappropriate uses, epistemic and security boundaries, data privacy, and maintenance expectations.
+- **[Final Project Completion Report](NEUROVEIL_FINAL_PROJECT_COMPLETION_REPORT.md)** — End-to-end project closure record, test/audit evidence, deployment details, and deliverables summary.
+- **[Launch Announcement (Draft)](NEUROVEIL_LAUNCH_ANNOUNCEMENT.md)** — Concise portfolio and LinkedIn project summary.
 
 ### Download Project Documentation
 
