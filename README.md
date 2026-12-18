@@ -105,7 +105,7 @@ npm run build
 
 ---
 
-## Verified Quality & Benchmark Summary
+## Verification & Quality Summary
 
 All results below are measured directly against the repository (`Python 3.13.3`, `scikit-learn 1.10.0`, `skops 0.16.0`, `shap 0.54.1`, `fairlearn 0.15.0`, Windows 11 CPU):
 
@@ -116,18 +116,33 @@ All results below are measured directly against the repository (`Python 3.13.3`,
 | External Statistical Oracles | `tests/oracle/` (`sklearn`, `scipy`, `fairlearn`) | **PASS** (`< 1e-6` exact match; `< 1e-12` bootstrap ROC/PR-AUC) |
 | SHAP Local Additivity Property | `tests/properties/test_phase3_properties.py` | **PASS** (`< 1e-4` across RF, HistGB, LogReg, MLP & one-hot categoricals) |
 | Autopsy Bench (`synthetic_clean`, RF, `seeds=(42,43)`, `severity=0.85`) | `autopsy_core.bench.run_autopsy_bench` | **Recall `100.0%` (`12/12`)**, **RC Top-1 `90.0%`**, **RC Top-3 `100.0%`**, **Clean-Control FPR `0.0%`** |
-| Frontend Tests & Production Build | `cd frontend; npm test; npm run build` | **PASS** (`14/14` Vitest, `0` TypeScript/Vite errors) |
+| Frontend Tests, TypeScript & Production Builds | `cd frontend; npm test; npx tsc -b; npm run build` | **PASS** (`15/15` Vitest, `0` TypeScript/Vite errors) |
+| Dependency Vulnerability Audits | `npm audit` & OSV PyPI batch scan (64 packages) | **PASS** (`0` known vulnerabilities) |
 
 ---
 
 ## Documentation
 
-- **[Architecture & System Design](docs/ARCHITECTURE.md)** — Module breakdown (M1–M8), data flows, REST API contracts, Pydantic schemas, storage management, and Phases 8A–8F security architecture.
-- **[Limitations & Epistemic Boundaries](docs/LIMITATIONS.md)** — Honest accounting of v1 scope, statistical caveats, evaluation-only BYOM behavior, and pickle security boundaries.
-- **[Autopsy Bench Results](docs/AUTOPSY_BENCH_RESULTS.md)** — Freshly measured validation results, per-injector breakdown, environment details, and methodology caveats.
-- **[Bring Your Own Model (BYOM) Guide](docs/BYOM_GUIDE.md)** — Step-by-step `.skops` export snippet, server-side `ALLOW_UNSAFE_PICKLE` policy, evaluation CSV preparation, compatibility checks, and capability matrix reference.
+- **[User Guide](docs/USER_GUIDE.md)** — Step-by-step walkthrough for exploring the public showcase, reading diagnostics, running Autopsy Bench, downloading reports, and using local CSV/BYOM workflows.
+- **[Installation & Troubleshooting Guide](docs/INSTALLATION_AND_TROUBLESHOOTING.md)** — Verified Windows setup, environment variables, startup/health checks, safe shutdown, and practical fixes for common errors.
+- **[Architecture & System Design](docs/ARCHITECTURE.md)** — Public static showcase vs. local execution architecture, module breakdown (M1–M8), data flows, REST API contracts, storage management, and security controls.
+- **[Technical Reference](docs/TECHNICAL_REFERENCE.md)** — Implementation-level guide to dataset/model profiling, SHAP, PDP/ICE, fairness, reliability, root-cause synthesis, Autopsy Bench, BYOM, custom CSVs, and offline report generation.
+- **[Security & Privacy Guide](docs/SECURITY_AND_PRIVACY.md)** — Local-first data handling, optional OpenML fetch, `.skops` allowlist, unsafe pickle boundaries, localhost trust boundary, and HTTP security headers/CSP.
+- **[Limitations & Epistemic Boundaries](docs/LIMITATIONS.md)** — Honest accounting of v1 scope, statistical caveats, evaluation-only BYOM behavior, localhost no-auth boundary, and deferred dependency locking (`M-1`).
+- **[Bring Your Own Model (BYOM) Guide](docs/BYOM_GUIDE.md)** — `.skops` export snippet, server-side `ALLOW_UNSAFE_PICKLE` policy, evaluation CSV prep, and capability matrix.
+- **[Autopsy Bench Results](docs/AUTOPSY_BENCH_RESULTS.md)** — Measured planted-fault validation results, per-injector breakdown, environment details, and methodology caveats.
+- **[Portfolio & Project Overview](docs/PORTFOLIO.md)** — Concise portfolio descriptions, resume bullets, verified technical achievements, and architecture summary.
 - **[Environment Configuration Reference](.env.example)** — All supported runtime environment variables, safe defaults, and fail-closed security settings.
-- **[Project Status & Phase History](PROJECT_STATUS.md)** — Complete phase-by-phase verification log from Phase 1 through v1.0.1 maintenance.
+- **[Project Status & Phase History](PROJECT_STATUS.md)** — Phase-by-phase engineering and verification log.
+
+### Download Project Documentation
+
+Prefer offline reading, printing, or an editable slide deck? Download the synchronized documentation packages directly from the repository:
+
+- **[NEUROVEIL Documentation Handbook (PDF)](docs/downloads/NEUROVEIL_Documentation_Handbook.pdf)** — Print-ready & digital handbook with cover page, Table of Contents, architecture diagrams, screenshots, and clickable links.
+- **[NEUROVEIL Documentation Handbook (DOCX)](docs/downloads/NEUROVEIL_Documentation_Handbook.docx)** — Editable Microsoft Word handbook synchronized with the repository Markdown sources.
+- **[NEUROVEIL Project Presentation (PPTX)](NEUROVEIL_Project_Presentation.pptx)** — Editable 12-slide widescreen presentation with speaker notes on every slide.
+- **[NEUROVEIL Complete Deliverables Package (ZIP)](docs/downloads/NEUROVEIL_Complete_Deliverables.zip)** — Bundled archive containing the PDF & DOCX handbooks, 12-slide PPTX, all Markdown documentation, genuine screenshots, and architecture diagrams.
 
 ---
 

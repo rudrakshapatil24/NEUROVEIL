@@ -28,7 +28,7 @@ export function StaticShowcaseBanner({
           <span className="text-ink leading-relaxed">{STATIC_SHOWCASE_NOTICE}</span>
         </div>
         {samples.length > 1 && (
-          <div className="flex items-center gap-1.5 shrink-0" aria-label="Precomputed sample switcher">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0" aria-label="Precomputed sample switcher">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted mr-1">
               Sample:
             </span>
@@ -39,9 +39,10 @@ export function StaticShowcaseBanner({
                 <button
                   key={s.sample_id}
                   type="button"
+                  aria-pressed={isActive}
                   disabled={Boolean(loadingSampleId)}
                   onClick={() => onSelectSample(s.sample_id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
                     isActive
                       ? "bg-ink text-canvas border-ink"
                       : "bg-surface text-muted border-hairline hover:text-ink hover:border-accent/40"

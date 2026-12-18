@@ -38,8 +38,38 @@ export function StaticShowcaseSetup({
       <PageHeader
         eyebrow="NEUROVEIL v1.0.1 · Public Static Showcase"
         title="ML Model Intelligence & Diagnostics"
-        subtitle="Explore authentic precomputed NEUROVEIL v1.0.1 diagnostic runs and Autopsy Bench results directly in your browser. Run the local FastAPI engine on your machine for custom CSVs, BYOM models, and live execution."
+        subtitle="Inspect why tabular binary classifiers succeed, fail, drift, or behave inequitably. Explore authentic precomputed NEUROVEIL v1.0.1 diagnostic runs and Autopsy Bench results in your browser, or run the local FastAPI engine for custom CSVs and your own models."
       />
+
+      {/* Concise Diagnostic Workflow Strip */}
+      <section
+        aria-label="Diagnostic workflow overview"
+        className="editorial-card px-4 py-3.5"
+      >
+        <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint mb-2">
+          How NEUROVEIL Works
+        </div>
+        <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+          {[
+            { step: "01", label: "Dataset & Model", desc: "Built-in, custom CSV, or BYOM (.skops)" },
+            { step: "02", label: "Data & Model Profile", desc: "Quality, leakage, drift & baselines" },
+            { step: "03", label: "M1–M7 Diagnostics", desc: "Metrics, SHAP/PDP/ICE, fairness & calibration" },
+            { step: "04", label: "Root-Cause Engine", desc: "Corroborated failure hypotheses (>=2 signals)" },
+            { step: "05", label: "Offline Reports", desc: "Self-contained HTML & strict JSON export" },
+          ].map((item) => (
+            <li
+              key={item.step}
+              className="rounded-xl bg-subtle border border-hairline px-3 py-2 space-y-0.5"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[10px] text-accent font-semibold">{item.step}</span>
+                <span className="font-medium text-ink">{item.label}</span>
+              </div>
+              <p className="text-[11px] text-muted leading-snug">{item.desc}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {error && (
         <div

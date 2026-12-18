@@ -4,7 +4,7 @@
 >
 > **Internal Package:** `autopsy_core` (100% independent of FastAPI and React)
 >
-> **Baseline Verified Against:** Commit `22d62e3`
+> **Baseline Verified Against:** Commit `4e15bda` (v1.0.1 + Static Showcase + Security & Ownership Hardening)
 
 ---
 
@@ -49,6 +49,33 @@ flowchart TB
     MODS --> RCE
     PIPE --> REP
 ```
+
+### 1B. Public Static Showcase vs. Complete Local Application
+
+```mermaid
+flowchart LR
+    subgraph PUB["Public Static Showcase (Cloudflare Pages Free — ₹0/mo)"]
+        CDN["Static React + Vite SPA\n(VITE_STATIC_DEMO=true)"]
+        SMP["Precomputed v1.0.1 Samples\n(/samples/*.json, *.html)"]
+        HDR["Edge Security Headers\n(frontend/public/_headers)"]
+        CDN --> SMP
+        HDR -.-> CDN
+    end
+
+    subgraph LOC["Complete Local Application (User's Machine — 127.0.0.1)"]
+        LUI["Local React UI\n(localhost:5173)"]
+        LAPI["FastAPI Backend\n(127.0.0.1:8000, No Auth)"]
+        LENG["autopsy_core Engine\n(M1–M8, RCE, Autopsy Bench)"]
+        LFS["Local Storage\n(UploadStore TTL + NEUROVEIL_DATA_DIR)"]
+        LUI --> LAPI --> LENG --> LFS
+    end
+
+    OML["OpenML (Optional First-Time Fetch\nfor adult_income / taiwan_credit only)"]
+    LENG -. "Optional, cached locally" .-> OML
+```
+
+- **Zero shared backend:** The public showcase never receives user CSVs or models and makes zero `/api/*` requests.
+- **Full privacy locally:** Custom CSV uploads, BYOM `.skops` evaluation, live training, and on-demand row explanations run strictly on the user's machine.
 
 ---
 

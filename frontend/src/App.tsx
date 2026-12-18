@@ -558,9 +558,10 @@ export function App({ staticDemo = IS_STATIC_DEMO }: { staticDemo?: boolean } = 
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={isActive ? "page" : undefined}
                     disabled={disabled}
                     onClick={() => selectTab(item.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition ${
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
                       isActive
                         ? "bg-surface text-ink font-medium shadow-editorial border border-hairline"
                         : disabled
@@ -617,7 +618,15 @@ export function App({ staticDemo = IS_STATIC_DEMO }: { staticDemo?: boolean } = 
 
       {/* Mobile / Narrow Laptop Drawer */}
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden flex">
+        <div
+          className="fixed inset-0 z-40 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setMobileNavOpen(false);
+          }}
+        >
           <div className="w-64 liquid-sidebar h-full shadow-2xl overflow-y-auto">
             {sidebarBody}
           </div>
